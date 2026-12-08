@@ -4,9 +4,34 @@ const https = require('node:https');
 const net = require('node:net');
 const ipaddr = require('ipaddr.js');
 
-const DENIED_SUFFIXES = ['localhost', 'local', 'internal', 'home.arpa', 'dzarlax.dev', 'jerky.in.rs'];
-// Public origins are also forbidden: they can route back into our own services.
-const ORIGIN_ADDRESSES = ['65.109.0.90', '2a01:4f9:c011:bd77::1'].map(ip => ipaddr.parse(ip).toNormalizedString());
+// Always denied: local/internal names. Deployment-specific denials come from env:
+// - SSRF_DENIED_DOMAINS: comma-separated domains whose subdomains are also blocked
+//   (your own zones; the APP_URL host is added automatically);
+// - SSRF_ORIGIN_ADDRESSES: comma-separated public IPs of your own server, so the
+//   app never fetches its origin directly (hosts behind a CDN resolve to edge IPs).
+const BASE_DENIED_SUFFIXES = ['localhost', 'local', 'internal', 'home.arpa'];
+
+function listFromEnv(value) {
+  return String(value || '').split(',').map(item => item.trim()).filter(Boolean);
+}
+
+function appHost(appUrl) {
+  try { return appUrl ? new URL(appUrl).hostname.replace(/\.+$/, '').toLowerCase() : null; } catch { return null; }
+}
+
+function parseOriginAddresses(values) {
+  return values.map(ip => {
+    if (!ipaddr.isValid(ip)) throw new Error(`SSRF_ORIGIN_ADDRESSES: invalid IP address "${ip}"`);
+    return ipaddr.parse(ip).toNormalizedString();
+  });
+}
+
+const DENIED_SUFFIXES = [...new Set([
+  ...BASE_DENIED_SUFFIXES,
+  ...listFromEnv(process.env.SSRF_DENIED_DOMAINS).map(d => d.replace(/^\.+|\.+$/g, '').toLowerCase()),
+  appHost(process.env.APP_URL)
+].filter(Boolean))];
+const ORIGIN_ADDRESSES = parseOriginAddresses(listFromEnv(process.env.SSRF_ORIGIN_ADDRESSES));
 const IPV6_GLOBAL = ipaddr.parseCIDR('2000::/3');
 const IPV6_SPECIAL = ['2001::/23', '2002::/16', '3fff::/20'].map(cidr => ipaddr.parseCIDR(cidr));
 const MAX_BYTES = 2 * 1024 * 1024;

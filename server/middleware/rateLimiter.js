@@ -1,4 +1,12 @@
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const { clientIp } = require('../utils/client-ip');
+
+// Key by the real client behind Cloudflare/Traefik (see utils/client-ip.js).
+// Express trust proxy stays off, so X-Forwarded-For handling is explicit here.
+const perClient = {
+  keyGenerator: req => ipKeyGenerator(clientIp(req)),
+  validate: { xForwardedForHeader: false },
+};
 
 // Rate limiter for admin authentication attempts
 // Limits: 10 attempts per 15 minutes per IP
@@ -8,6 +16,7 @@ const adminAuthLimiter = rateLimit({
   message: { error: 'Слишком много попыток авторизации. Попробуйте позже.' },
   standardHeaders: true,
   legacyHeaders: false,
+  ...perClient,
 });
 
 // Rate limiter for reservation operations
@@ -18,6 +27,7 @@ const reservationLimiter = rateLimit({
   message: { error: 'Слишком много попыток бронирования. Попробуйте позже.' },
   standardHeaders: true,
   legacyHeaders: false,
+  ...perClient,
 });
 
 const passwordResetLimiter = rateLimit({
@@ -26,6 +36,7 @@ const passwordResetLimiter = rateLimit({
   message: { error: 'Too many password reset attempts', code: 'RESET_RATE_LIMITED' },
   standardHeaders: true,
   legacyHeaders: false,
+  ...perClient,
 });
 
 module.exports = {
