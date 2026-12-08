@@ -5,6 +5,11 @@ const http = require('node:http');
 const net = require('node:net');
 const { once } = require('node:events');
 const { gzipSync } = require('node:zlib');
+
+// Deployment-specific denials are configured via env; set them before loading the module.
+process.env.SSRF_DENIED_DOMAINS = 'dzarlax.dev, jerky.in.rs';
+process.env.SSRF_ORIGIN_ADDRESSES = '57.131.143.90,2001:41d0:701:1100::aee';
+process.env.APP_URL = 'https://wishlist.example.test';
 const { fetchPublicHtml, validateUrl, isPublicAddress, createPinnedAgent } = require('../server/utils/publicFetch');
 
 const publicRecords = [{ address: '93.184.215.14', family: 4 }];
@@ -248,4 +253,34 @@ test('real node-fetch preserves Host and bounds compressed/chunked HTML with fix
   }
   await assert.rejects(fetchPublicHtml('http://product.example.test/redirect', options), { code: 'METADATA_URL_BLOCKED' });
   assert.equal(connections, 4);
+});
+
+test('APP_URL host is denied automatically', () => {
+  assert.throws(() => validateUrl('https://wishlist.example.test/x'), { code: 'METADATA_URL_BLOCKED' });
+  assert.throws(() => validateUrl('https://api.wishlist.example.test/x'), { code: 'METADATA_URL_BLOCKED' });
+});
+
+test('without deployment env only local names and private ranges are denied', () => {
+  const { execFileSync } = require('node:child_process');
+  const code = `
+    const { validateUrl, isPublicAddress } = require('./server/utils/publicFetch');
+    const ok = u => { try { validateUrl(u); return true; } catch { return false; } };
+    process.stdout.write(JSON.stringify({
+      own: ok('https://dzarlax.dev'), origin: isPublicAddress('57.131.143.90'),
+      local: ok('http://db.internal'), priv: isPublicAddress('10.0.0.1')
+    }));`;
+  const env = { ...process.env };
+  delete env.SSRF_DENIED_DOMAINS; delete env.SSRF_ORIGIN_ADDRESSES; delete env.APP_URL;
+  const out = JSON.parse(execFileSync(process.execPath, ['-e', code], { env, cwd: require('node:path').join(__dirname, '..') }));
+  assert.deepEqual(out, { own: true, origin: true, local: false, priv: false });
+});
+
+test('invalid SSRF_ORIGIN_ADDRESSES fails fast', () => {
+  const { spawnSync } = require('node:child_process');
+  const r = spawnSync(process.execPath, ['-e', "require('./server/utils/publicFetch')"], {
+    env: { ...process.env, SSRF_ORIGIN_ADDRESSES: '57.131.143.90,not-an-ip' },
+    cwd: require('node:path').join(__dirname, '..'), encoding: 'utf8'
+  });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /SSRF_ORIGIN_ADDRESSES: invalid IP address "not-an-ip"/);
 });

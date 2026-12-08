@@ -456,6 +456,41 @@ Errors have the form `{ "error": "safe message", "code": "METADATA_URL_BLOCKED" 
 
 JSON APIs accept uncompressed bodies up to 100 KiB. Compressed JSON returns 415, oversized JSON 413 and malformed JSON 400. The resolved `body-parser` version is pinned to 1.20.9 for CVE-2026-111181; Docker uses `npm ci` to preserve the reviewed lockfile.
 
+## 🌐 Reverse Proxy and Outbound URL Policy
+
+All settings below are optional; without them the app works both directly (`-p 3000:3000`) and behind a proxy.
+
+### Client IP for rate limits (`TRUSTED_PROXIES`)
+
+Login, password-reset and reservation limits are counted per client IP. The app reads `X-Forwarded-For` only from trusted hops: loopback and Cloudflare edge ranges are built in. Express `trust proxy` stays off.
+
+| Setup | What to set |
+|---|---|
+| Direct, no proxy | nothing: the socket IP is used and `X-Forwarded-For` is ignored |
+| Proxy on the same host (`127.0.0.1`) | nothing |
+| Proxy in Docker or on another host (Traefik, nginx, Caddy) | `TRUSTED_PROXIES` = the proxy's address or network, e.g. `172.19.0.0/16` |
+| Behind Cloudflare | add your proxy's network (Cloudflare itself is already trusted) |
+
+If a proxy is not listed, the app keeps working, but every request looks like it comes from the proxy, so all visitors share one limit. Never list networks that clients can reach directly. Any trusted peer can choose the IP that a request is counted under.
+
+```bash
+TRUSTED_PROXIES=172.19.0.0/16
+```
+
+### Own hosts for metadata fetching (`SSRF_DENIED_DOMAINS`, `SSRF_ORIGIN_ADDRESSES`)
+
+The metadata fetcher never contacts private, loopback, link-local or special-purpose addresses, and never contacts `localhost`/`.local`/`.internal`/`.home.arpa` names. The `APP_URL` host and its subdomains are denied automatically. Add your own public infrastructure as well:
+
+```bash
+# Your zones: the domain and all of its subdomains are denied
+SSRF_DENIED_DOMAINS=example.com,example.org
+# Public IPs of the server running wishlist (IPv4 and IPv6).
+# Behind a CDN your hostnames resolve to edge IPs, so list the origin IPs explicitly.
+SSRF_ORIGIN_ADDRESSES=203.0.113.10,2001:db8::10
+```
+
+An invalid IP in `SSRF_ORIGIN_ADDRESSES` stops the app at startup.
+
 ## 🔒 CORS Configuration
 
 ### Development
