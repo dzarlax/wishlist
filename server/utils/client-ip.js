@@ -16,8 +16,11 @@ const CLOUDFLARE_RANGES = [
   '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32'
 ];
 
-// Reverse proxies on the host's docker networks and loopback.
-const LOCAL_PROXIES = ['loopback', 'linklocal', 'uniquelocal'];
+// Only loopback is trusted by default. Private/LAN clients are NOT trusted, so a
+// client reaching a published port directly cannot pick its own rate-limit key.
+// The reverse proxy's network must be named explicitly via TRUSTED_PROXIES
+// (production: the docker `traefik` network, see deploy compose).
+const LOCAL_PROXIES = ['loopback'];
 
 function parseExtra(value) {
   return String(value || '')

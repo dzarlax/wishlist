@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createClientIp } = require('../server/utils/client-ip');
 
-const clientIp = createClientIp('');
+const clientIp = createClientIp('172.19.0.0/16');
+const defaults = createClientIp('');
 
 function req(remoteAddress, xff) {
   return {
@@ -43,7 +44,21 @@ test('distinct clients get distinct keys', () => {
 });
 
 test('extra trusted proxies come from TRUSTED_PROXIES', () => {
-  const withExtra = createClientIp('203.0.113.0/24');
+  const withExtra = createClientIp('172.19.0.0/16, 203.0.113.0/24');
   assert.equal(withExtra(req(TRAEFIK, `${CLIENT}, 203.0.113.5`)), CLIENT);
   assert.equal(clientIp(req(TRAEFIK, `${CLIENT}, 203.0.113.5`)), '203.0.113.5');
+});
+
+test('LAN client on a published port cannot choose its key by default', () => {
+  assert.equal(defaults(req('192.168.1.50', '1.2.3.4')), '192.168.1.50');
+  assert.equal(defaults(req('10.0.0.8', `1.2.3.4, ${CF_EDGE}`)), '10.0.0.8');
+  assert.equal(defaults(req('fe80::1', '1.2.3.4')), 'fe80::1');
+});
+
+test('proxy network is untrusted unless configured', () => {
+  assert.equal(defaults(req(TRAEFIK, `${CLIENT}, ${CF_EDGE}`)), TRAEFIK);
+});
+
+test('loopback proxy is trusted by default', () => {
+  assert.equal(defaults(req('127.0.0.1', `${CLIENT}, ${CF_EDGE}`)), CLIENT);
 });
