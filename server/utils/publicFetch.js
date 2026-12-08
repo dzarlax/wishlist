@@ -6,7 +6,9 @@ const ipaddr = require('ipaddr.js');
 
 const DENIED_SUFFIXES = ['localhost', 'local', 'internal', 'home.arpa', 'dzarlax.dev', 'jerky.in.rs'];
 // Public origins are also forbidden: they can route back into our own services.
-const ORIGIN_ADDRESSES = ['65.109.0.90', '2a01:4f9:c011:bd77::1'].map(ip => ipaddr.parse(ip).toNormalizedString());
+// Production origin (OVH VPS since 2026-12-05). Hosts behind Cloudflare resolve to edge IPs,
+// but the origin must never be fetched directly by its own address.
+const ORIGIN_ADDRESSES = ['57.131.143.90', '2001:41d0:701:1100::aee'].map(ip => ipaddr.parse(ip).toNormalizedString());
 const IPV6_GLOBAL = ipaddr.parseCIDR('2000::/3');
 const IPV6_SPECIAL = ['2001::/23', '2002::/16', '3fff::/20'].map(cidr => ipaddr.parseCIDR(cidr));
 const MAX_BYTES = 2 * 1024 * 1024;

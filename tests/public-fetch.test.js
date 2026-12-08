@@ -26,7 +26,7 @@ for (const url of [
   'http://[::ffff:7f00:1]', 'http://[2001:db8::1]', 'http://[64:ff9b::7f00:1]',
   'http://[64:ff9b:1::a00:1]', 'http://[2002:7f00:1::]', 'http://[2001::1]', 'http://[3fff::1]',
   'https://qdrant.dzarlax.dev', 'https://qdrant.dzarlax.dev.', 'https://dzarlax.dev',
-  'https://api.jerky.in.rs', 'http://65.109.0.90', 'https://[2a01:4f9:c011:bd77::1]',
+  'https://api.jerky.in.rs', 'http://57.131.143.90', 'https://[2001:41d0:701:1100::aee]',
   'http://user:password@example.com', 'http://example.com:8080', 'https://example.com:80',
   'file:///etc/passwd', 'ftp://example.com', 'data:text/html,hello'
 ]) {
@@ -145,7 +145,7 @@ test('public relative and absolute redirects preserve legitimate HTML extraction
 });
 
 test('redirect cycles, own origin, missing Location and downgrade are bounded', async () => {
-  for (const location of ['https://example.com/again', 'https://health.dzarlax.dev', 'http://example.com/plain', 'http://65.109.0.90', null]) {
+  for (const location of ['https://example.com/again', 'https://health.dzarlax.dev', 'http://example.com/plain', 'https://57.131.143.90', null]) {
     let count = 0;
     await assert.rejects(fetchPublicHtml('https://example.com', {
       resolver: async () => publicRecords,
