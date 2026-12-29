@@ -1,73 +1,29 @@
 import { writable } from 'svelte/store';
 
-// Check if we're in browser
-const browser = typeof window !== 'undefined';
-
-// Initialize theme from localStorage or system preference
+// The choice made here wins. Without one the page follows the system.
+// index.html does the same before the first paint: keep them in step.
 function getInitialTheme() {
-  if (!browser) return 'dark';
-
   const stored = localStorage.getItem('theme');
-  if (stored) return stored;
-
-  // Check system preference
-  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    return 'dark';
-  }
-
-  return 'light';
+  if (stored === 'dark' || stored === 'light') return stored;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-function createThemeStore() {
-  const { subscribe, set, update } = writable(getInitialTheme());
+const { subscribe, set } = writable(getInitialTheme());
 
-  return {
-    subscribe,
-    set: (value) => {
-      if (browser) {
-        localStorage.setItem('theme', value);
-        if (value === 'dark') {
-          document.documentElement.classList.add('dark');
-        } else {
-          document.documentElement.classList.remove('dark');
-        }
-      }
-      set(value);
-    },
-    toggle: () => {
-      update((current) => {
-        const newTheme = current === 'dark' ? 'light' : 'dark';
-        if (browser) {
-          localStorage.setItem('theme', newTheme);
-          if (newTheme === 'dark') {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-        }
-        return newTheme;
-      });
-    },
-  };
-}
+export const theme = {
+  subscribe,
+  set: (value) => {
+    localStorage.setItem('theme', value);
+    set(value);
+  },
+};
 
-export const theme = createThemeStore();
-
-// Initialize on load
-if (browser) {
-  const initialTheme = getInitialTheme();
-  if (initialTheme === 'dark') {
-    document.documentElement.classList.add('dark');
-  } else {
-    document.documentElement.classList.remove('dark');
-  }
-}
-
-// The browser bar around the page has the page colour, as in a native app.
-if (browser) {
-  theme.subscribe((value) => {
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', value === 'dark' ? '#000000' : '#F2F2F7');
-  });
-}
+theme.subscribe((value) => {
+  // The class also sets `color-scheme` (app.css), or a phone in the dark mode may darken
+  // the light theme on its own.
+  document.documentElement.classList.toggle('dark', value === 'dark');
+  // The browser bar around the page has the page colour, as in a native app.
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', value === 'dark' ? '#000000' : '#F2F2F7');
+});

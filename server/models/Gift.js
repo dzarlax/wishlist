@@ -265,7 +265,11 @@ class GiftModel {
   }
 
   async leave(id, memberId) {
-    return (await removeParticipant(this.db, id, memberId)) ? this.findById(id) : null;
+    const left = await this.db.transaction(async tx => {
+      await lockGift(tx, id);
+      return removeParticipant(tx, id, memberId);
+    });
+    return left ? this.findById(id) : null;
   }
 
   /** Link a reservation made earlier with a secret code to the member who knows the code. */

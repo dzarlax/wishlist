@@ -71,6 +71,20 @@ h1, h2, h3, h4, h5, h6 {
   --opacity-bg: 0.8;
 }
 
+/*
+ * Tells the browser which theme is on. Without it a phone in the dark mode may darken the light
+ * theme on its own, and draws lists, checkboxes and the area behind the page in its own theme.
+ */
+:root {
+  color-scheme: only light;
+  background: var(--color-ivory);
+}
+
+:root.dark {
+  color-scheme: dark;
+  background: var(--color-dark-bg);
+}
+
 body {
   margin: 0;
   min-height: 100vh;

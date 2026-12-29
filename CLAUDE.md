@@ -246,6 +246,8 @@ Dark mode is configured via CSS using `@variant` directive in `frontend/src/app.
 This enables class-based dark mode where the `dark` class on `<html>` element activates `dark:` modifiers.
 
 **Theme Store (`lib/stores/theme.js`):**
+- The class also sets `color-scheme` in `app.css`: without it phones in the dark mode darken the light theme themselves
+- An inline script in `index.html` repeats the initial choice before the first paint
 - Persists to `localStorage` key `theme`
 - Values: `'dark'` or `'light'`
 - Automatically applies/removes `dark` class on `document.documentElement`

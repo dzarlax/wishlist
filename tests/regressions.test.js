@@ -404,7 +404,7 @@ for (const dialect of ['sqlite', 'postgres']) {
 
   test(`[${dialect}] nobody is lost when a joint gift changes at the same moment`, options, async t => {
     const app = await createApp(t, dialect, {
-      USERS: ['owner', 'guest', 'user-b'].map(slug => `${slug}:${slug}:${slug}-password`).join(',')
+      USERS: ['owner', 'guest', 'user-b', 'user-c'].map(slug => `${slug}:${slug}:${slug}-password`).join(',')
     });
     const [owner, a, b] = await Promise.all(['owner', 'guest', 'user-b'].map(slug => app.login(slug, `${slug}-password`)));
     for (let round = 0; round < 8; round++) {
@@ -414,6 +414,22 @@ for (const dialect of ['sqlite', 'postgres']) {
       const [join] = await Promise.all([act('join', b), act('unreserve', a)]);
       const gift = (await app.request('GET', `/api/users/owner/gifts/${id}`, { token: b })).data;
       assert.deepEqual([gift.status, gift.reserved_by_me], join.status === 200 ? ['reserved', true] : ['available', undefined]);
+    }
+    // The organizer cancels while the first participant leaves: the second one stays in the gift.
+    const c = await app.login('user-c', 'user-c-password');
+    for (let round = 0; round < 40; round++) {
+      const { id } = await app.gift(owner);
+      const act = (action, token, body = {}) => app.request('POST', `/api/users/owner/gifts/${id}/${action}`, { body, token });
+      await act('reserve', a, { joint: true });
+      await act('join', b);
+      await act('join', c);
+      const [left] = await Promise.all([
+        new Promise(resolve => { setTimeout(resolve, (round % 10) / 2); }).then(() => act('leave', b)),
+        act('unreserve', a)
+      ]);
+      const gift = (await app.request('GET', `/api/users/owner/gifts/${id}`, { token: c })).data;
+      assert.equal(gift.status, 'reserved', `round ${round}`);
+      assert.deepEqual([gift.joint.joined || Boolean(gift.reserved_by_me), gift.joint.count], [true, left.status === 200 ? 1 : 2]);
     }
   });
 
