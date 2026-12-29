@@ -6,6 +6,7 @@
   import { toasts } from './stores/toasts.js';
   import { t } from './utils/i18n.js';
   import { designSystem } from './utils/design-system.js';
+  import { isBackdropActivation } from './utils/modal.js';
   import {
     fetchCategories,
     fetchPriorities,
@@ -29,7 +30,7 @@
 
   const dispatch = createEventDispatcher();
 
-  let activeTab = 'categories';
+  let activeTab = 'profile';
   let categories = [];
   let priorities = [];
   let loading = true;
@@ -46,6 +47,7 @@
   let newPassword = '';
   let confirmPassword = '';
   let profileSaving = false;
+  let aiLanguageSaving = false;
   let passwordSaving = false;
   let adminInvites = [];
   let adminUsers = [];
@@ -67,6 +69,8 @@
     loadData();
     if (authUser) {
       profileEmail = authUser.email || '';
+      // Categories and priorities are shared by all wishlists: only admins edit them.
+      if (authUser.is_admin) activeTab = 'categories';
     }
   });
 
@@ -252,6 +256,12 @@
     }
   }
 
+  function handleBackdropKeydown(event) {
+    if (!isBackdropActivation(event)) return;
+    event.preventDefault();
+    dispatch('close');
+  }
+
   function handleKeydown(event) {
     if (event.key === 'Escape') {
       if (editingItem) {
@@ -266,7 +276,7 @@
     profileSaving = true;
     try {
       await updateProfile({ email: profileEmail.trim() || null });
-      auth.user.set ? null : null; // auth store doesn't expose set directly
+      await auth.refresh();
       toasts.success($t('settings.profileUpdated'));
     } catch (e) {
       toasts.error(e.message);
@@ -275,9 +285,28 @@
     }
   }
 
+  async function saveAiLanguage(event) {
+    const select = event.currentTarget;
+    aiLanguageSaving = true;
+    try {
+      await updateProfile({ ai_language: select.value || null });
+      await auth.refresh();
+      toasts.success($t('settings.profileUpdated'));
+    } catch (e) {
+      select.value = authUser?.ai_language || '';
+      toasts.error(e.message);
+    } finally {
+      aiLanguageSaving = false;
+    }
+  }
+
   async function savePassword() {
     if (newPassword !== confirmPassword) {
       toasts.error($t('settings.passwordMismatch'));
+      return;
+    }
+    if ([...newPassword].length < 8 || new TextEncoder().encode(newPassword).length > 72) {
+      toasts.error($t('passwordReset.passwordLength'));
       return;
     }
     passwordSaving = true;
@@ -389,7 +418,7 @@
   class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
   transition:scale={{ duration: 200, start: 0.95, easing: quintOut }}
   on:click={handleClickOutside}
-  on:keydown={handleKeydown}
+  on:keydown={handleBackdropKeydown}
   role="button"
   tabindex="-1"
   aria-label="Close modal"
@@ -431,26 +460,28 @@
         class="grid auto-rows-min grid-cols-2 content-start gap-2 border-b border-black/[0.08] p-3 dark:border-white/[0.08] md:flex md:flex-col md:border-b-0 md:border-r"
         aria-label="Settings sections"
       >
-        <button
-          on:click={() => switchTab('categories')}
-          class="flex h-10 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
-          'categories'
-            ? 'bg-graphite text-white shadow-editorial'
-            : 'text-graphite dark:text-dark-text hover:bg-black/5 dark:hover:bg-white/5'}"
-        >
-          <span>🏷️ {$t('settings.categories')}</span>
-          <span class="text-xs opacity-60">{categories.length}</span>
-        </button>
-        <button
-          on:click={() => switchTab('priorities')}
-          class="flex h-10 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
-          'priorities'
-            ? 'bg-graphite text-white shadow-editorial'
-            : 'text-graphite dark:text-dark-text hover:bg-black/5 dark:hover:bg-white/5'}"
-        >
-          <span>⭐ {$t('settings.priorities')}</span>
-          <span class="text-xs opacity-60">{priorities.length}</span>
-        </button>
+        {#if authUser?.is_admin}
+          <button
+            on:click={() => switchTab('categories')}
+            class="flex h-10 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
+            'categories'
+              ? 'bg-graphite text-white shadow-editorial'
+              : 'text-graphite dark:text-dark-text hover:bg-black/5 dark:hover:bg-white/5'}"
+          >
+            <span>🏷️ {$t('settings.categories')}</span>
+            <span class="text-xs opacity-60">{categories.length}</span>
+          </button>
+          <button
+            on:click={() => switchTab('priorities')}
+            class="flex h-10 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
+            'priorities'
+              ? 'bg-graphite text-white shadow-editorial'
+              : 'text-graphite dark:text-dark-text hover:bg-black/5 dark:hover:bg-white/5'}"
+          >
+            <span>⭐ {$t('settings.priorities')}</span>
+            <span class="text-xs opacity-60">{priorities.length}</span>
+          </button>
+        {/if}
         <button
           on:click={() => switchTab('profile')}
           class="flex h-10 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
@@ -646,6 +677,36 @@
                 </button>
               </div>
             </div>
+
+            {#if authUser?.can_use_ai}
+              <!-- AI language, independent of the interface language -->
+              <div>
+                <label
+                  for="profile-ai-language"
+                  class="block text-xs font-medium text-black/60 dark:text-white/60 mb-1"
+                  >{$t('settings.aiLanguage')}</label
+                >
+                <select
+                  id="profile-ai-language"
+                  value={authUser.ai_language || ''}
+                  on:change={saveAiLanguage}
+                  disabled={aiLanguageSaving}
+                  aria-describedby="profile-ai-language-hint"
+                  class="w-full px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                >
+                  <option value="">{$t('settings.aiLanguageAuto')}</option>
+                  <option value="ru" lang="ru">Русский</option>
+                  <option value="en" lang="en">English</option>
+                  <option value="sr" lang="sr">Srpski</option>
+                </select>
+                <p
+                  id="profile-ai-language-hint"
+                  class="mt-1 text-xs text-black/60 dark:text-white/60"
+                >
+                  {$t('settings.aiLanguageHint')}
+                </p>
+              </div>
+            {/if}
 
             <hr class="border-black/[0.08] dark:border-white/[0.08]" />
 

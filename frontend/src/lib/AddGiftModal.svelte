@@ -8,6 +8,8 @@
   import { t } from './utils/i18n.js';
   import { parseGift, createUserGift, fetchCategories, fetchPriorities } from './utils/api.js';
   import { designSystem } from './utils/design-system.js';
+  import { parsePrice } from './utils/price.js';
+  import { isBackdropActivation } from './utils/modal.js';
 
   export let userSlug = null;
   export let canUseAi = false;
@@ -55,7 +57,8 @@
     const descError = validators.description(description);
     if (descError) errors.description = descError;
 
-    if (priceAmount && isNaN(parseFloat(priceAmount))) errors.price = 'Invalid number';
+    if (priceAmount && !(parseFloat(priceAmount) >= 0))
+      errors.price = $t('validation.invalidPrice');
 
     const linkError = validators.link(link);
     if (linkError) errors.link = linkError;
@@ -83,7 +86,7 @@
         priority_code: priority,
       };
 
-      if (priceAmount) {
+      if (priceAmount !== '' && priceAmount != null) {
         payload.price_amount = parseFloat(priceAmount);
         payload.price_currency = priceCurrency;
       }
@@ -123,19 +126,9 @@
   }
 
   function handleBackdropKeydown(event) {
-    // Don't close if focus is on an input element
-    const target = event.target;
-    const isInput =
-      target.tagName === 'INPUT' ||
-      target.tagName === 'TEXTAREA' ||
-      target.tagName === 'SELECT' ||
-      target.isContentEditable;
-    if (isInput) return;
-
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      dispatch('close');
-    }
+    if (!isBackdropActivation(event)) return;
+    event.preventDefault();
+    dispatch('close');
   }
 
   async function handleAIFill() {
@@ -155,16 +148,10 @@
       if (result.description) description = result.description;
       if (result.category) category = result.category;
       if (result.priority) priority = result.priority;
-      if (result.price_amount) {
-        priceAmount = String(result.price_amount);
-        priceCurrency = result.price_currency || 'EUR';
-      } else if (result.price) {
-        // Legacy fallback from AI — try to parse
-        const match = result.price.match(/([\d.,]+)/);
-        if (match) priceAmount = match[1].replace(/,/g, '');
-        if (result.price.includes('$')) priceCurrency = 'USD';
-        else if (/RSD/i.test(result.price)) priceCurrency = 'RSD';
-        else priceCurrency = 'EUR';
+      const price = parsePrice(result.price);
+      if (price) {
+        priceAmount = String(price.amount);
+        priceCurrency = price.currency;
       }
       if (result.link) link = result.link;
       if (result.image_url) imageUrl = result.image_url;

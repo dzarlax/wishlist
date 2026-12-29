@@ -99,3 +99,14 @@ test('shared concurrency is bounded and released on failure and completion', asy
   await Promise.all([...pending.slice(1), replacement]);
   assert.equal((await service.forGift('just text', 1)).isUrl, false);
 });
+
+test('metadata falls back through Twitter, description, image_src and title tags', async () => {
+  const read = html => extractMetadata('https://example.com/p', { fetchHtml: async () => ({ html }) });
+  assert.deepEqual(
+    await read('<head><title>Tea &amp; Co</title><META NAME="description" CONTENT="Caf&eacute;"><link rel="image_src" href="//cdn.example.com/a.png"></head><svg><title>icon</title></svg>'),
+    { title: 'Tea & Co', description: 'Café', image: 'https://cdn.example.com/a.png', url: 'https://example.com/p' }
+  );
+  const twitter = await read('<meta property="og:title" content=""><meta name="twitter:title" content="T"><meta name="twitter:image" content="https://i.example/x">');
+  assert.deepEqual([twitter.title, twitter.image], ['T', 'https://i.example/x']);
+  assert.deepEqual(await read('<div>'.repeat(200000)), { title: null, description: null, image: null, url: 'https://example.com/p' });
+});

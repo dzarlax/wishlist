@@ -4,7 +4,9 @@
   import { quintOut } from 'svelte/easing';
   import { toasts } from './stores/toasts.js';
   import { t } from './utils/i18n.js';
+  import { reserveUserGift } from './utils/api.js';
   import { designSystem } from './utils/design-system.js';
+  import { isBackdropActivation } from './utils/modal.js';
 
   export let gift;
   export let userSlug = null;
@@ -27,24 +29,10 @@
     loading = true;
 
     try {
-      const apiUrl = userSlug
-        ? `/api/users/${userSlug}/gifts/${gift.id}/reserve`
-        : `/api/gifts/${gift.id}/reserve`;
-
-      const response = await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          secret_code: secretCode.trim(),
-          reserved_by: reservedBy.trim() || $t('modals.reserve.yourNamePlaceholder'),
-        }),
+      await reserveUserGift(userSlug, gift.id, {
+        secret_code: secretCode.trim(),
+        reserved_by: reservedBy.trim() || undefined,
       });
-
-      if (!response.ok) {
-        const err = await response.json();
-        error = err.error || $t('toasts.error');
-        return;
-      }
 
       // Copy secret code to clipboard
       try {
@@ -55,8 +43,8 @@
       }
 
       dispatch('saved', { giftId: gift.id, secretCode: secretCode.trim() });
-    } catch {
-      error = $t('toasts.error');
+    } catch (e) {
+      error = e.message || $t('toasts.error');
     } finally {
       loading = false;
     }
@@ -75,19 +63,9 @@
   }
 
   function handleBackdropKeydown(event) {
-    // Don't close if focus is on an input element
-    const target = event.target;
-    const isInput =
-      target.tagName === 'INPUT' ||
-      target.tagName === 'TEXTAREA' ||
-      target.tagName === 'SELECT' ||
-      target.isContentEditable;
-    if (isInput) return;
-
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      dispatch('close');
-    }
+    if (!isBackdropActivation(event)) return;
+    event.preventDefault();
+    dispatch('close');
   }
 </script>
 

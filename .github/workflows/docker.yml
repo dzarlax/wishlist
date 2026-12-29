@@ -16,6 +16,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -33,8 +46,17 @@ jobs:
         run: npm ci
         working-directory: frontend
 
+      - name: Lint backend
+        run: npm run lint
+
+      - name: Lint frontend
+        run: npm run lint
+        working-directory: frontend
+
       - name: Run backend tests
         run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
 
       - name: Run frontend tests
         run: npm test -- --run
@@ -70,8 +92,27 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: Build and push Docker image
-        id: build
+      - name: Build Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          load: true
+          tags: wishlist-smoke:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Test Docker image
+        run: |
+          docker run -d --name wishlist-test -p 3000:3000 -e JWT_SECRET=ci-smoke-test-secret wishlist-smoke:test
+          if ! curl -fsS --retry 15 --retry-delay 1 --retry-all-errors http://localhost:3000/health ||
+             ! curl -fsS http://localhost:3000/ | grep -q '<div id="app">'; then
+            docker logs wishlist-test
+            exit 1
+          fi
+          docker rm -f wishlist-test
+
+      # Reuses the layers built above, so only an image that passed the test is published.
+      - name: Push Docker image
         uses: docker/build-push-action@v5
         with:
           context: .
@@ -79,11 +120,3 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Test Docker image
-        run: |
-          docker run -d --name wishlist-test -p 3000:3000 -e ADMIN_PASSWORD=test123 dzarlax/wishlist-app@${{ steps.build.outputs.digest }}
-          sleep 5
-          curl -f http://localhost:3000/health || exit 1
-          docker stop wishlist-test

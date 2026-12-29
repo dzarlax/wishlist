@@ -4,9 +4,10 @@ const express = require('express');
 const path = require('path');
 const cors = require('cors');
 const morgan = require('morgan');
+const fs = require('fs');
 const { body, validationResult } = require('express-validator');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
-const { adminAuthLimiter, reservationLimiter, passwordResetLimiter } = require('./server/middleware/rateLimiter');
+const { adminAuthLimiter, reservationLimiter, passwordResetLimiter, passwordChangeLimiter, ssoStartLimiter } = require('./server/middleware/rateLimiter');
 const { requireAdmin, requireAiAccess } = require('./server/middleware/access');
 const {
   validateGiftCreate,
@@ -14,9 +15,12 @@ const {
   validateGiftId,
   validateReserve,
   validateUnreserve,
-  validatePurchased
+  validatePurchased,
+  validateReferenceCreate,
+  validateReferenceUpdate,
+  validateProfile
 } = require('./server/middleware/validation');
-const { generateToken, extractAuth, requireAuth, requireOwner } = require('./server/middleware/auth');
+const { generateToken, extractAuth, loadCurrentUser, requireAuth, requireOwner } = require('./server/middleware/auth');
 const GiftModel = require('./server/models/Gift');
 const UserModel = require('./server/models/User');
 const InviteModel = require('./server/models/Invite');
@@ -27,17 +31,24 @@ const { initDatabase } = require('./server/db');
 const { config, validateConfig } = require('./server/config/env');
 const { createMetadataService, requireMetadataUser, metadataErrorHandler } = require('./server/routes/metadata');
 const { jsonBody, jsonBodyErrorHandler } = require('./server/middleware/jsonBody');
-const { translateText } = require('./server/utils/translate');
+const { translateText, languageNames } = require('./server/utils/translate');
 const { createOidcAuth } = require('./server/auth/oidc');
 const { safeRequestUrl } = require('./server/utils/request-logging');
+const { withAsyncErrors, databaseClientError } = require('./server/utils/errors');
+const { isValidNewPassword, PASSWORD_LENGTH_ERROR } = require('./server/utils/password');
 
 validateConfig();
 
-const app = express();
+const app = withAsyncErrors(express());
+app.disable('x-powered-by');
+
+// Docker copies the built frontend to public/; `npm run build` leaves it in frontend/dist/.
+const staticDir = ['public', 'frontend/dist']
+  .map(dir => path.join(__dirname, dir))
+  .find(dir => fs.existsSync(path.join(dir, 'index.html'))) || path.join(__dirname, 'public');
 
 let db;
 let Gift, User, Invite, Category, Priority;
-let saveDB = null;
 let oidcAuth = null;
 const startTime = Date.now();
 
@@ -45,7 +56,6 @@ const startTime = Date.now();
 async function initDB() {
   const result = await initDatabase({ dbPath: config.dbPath });
   db = result.db;
-  saveDB = result.saveDB;
 
   // Run migrations
   const migrationManager = new MigrationManager(db, path.join(__dirname, 'server/migrations'));
@@ -63,11 +73,6 @@ async function initDB() {
 
   // Assign orphan gifts
   await assignOrphanGifts();
-
-  // Auto-save for SQLite (safety fallback)
-  if (saveDB) {
-    setInterval(saveDB, 30000);
-  }
 }
 
 async function seedUsers() {
@@ -78,7 +83,7 @@ async function seedUsers() {
   for (const [index, entry] of userEntries.entries()) {
     const parts = entry.split(':');
     if (parts.length < 3) {
-      console.warn(`⚠️ Invalid user entry: ${entry} (expected slug:name:password[:emoji[:email]])`);
+      console.warn(`⚠️ Invalid USERS entry #${index + 1} (expected slug:name:password[:emoji[:email]])`);
       continue;
     }
     const [slug, name, password, emoji, email] = parts;
@@ -106,17 +111,21 @@ async function assignOrphanGifts() {
   }
 }
 
-// CORS
-app.use(cors({
-  origin: function(origin, callback) {
-    if (!origin) return callback(null, true);
-    if (config.allowedOrigins.includes('*')) return callback(null, true);
-    if (config.allowedOrigins.indexOf(origin) === -1) {
-      return callback(new Error('CORS policy: This origin is not allowed'), false);
-    }
-    return callback(null, true);
-  },
-  credentials: true
+// CORS. Browsers also send Origin for same-origin requests, so the app's own host always passes.
+// APP_URL covers proxies that do not forward the original Host header.
+function isSameOrigin(origin, req) {
+  try {
+    return new URL(origin).host === req.get('Host') || origin === new URL(config.appUrl).origin;
+  } catch { return false; }
+}
+
+app.use(cors((req, callback) => {
+  const origin = req.get('Origin');
+  if (origin && !config.allowedOrigins.includes('*') &&
+      !config.allowedOrigins.includes(origin) && !isSameOrigin(origin, req)) {
+    return callback(new Error('CORS policy: This origin is not allowed'));
+  }
+  callback(null, { origin: true, credentials: true });
 }));
 
 if (!config.skipMorganInTest) {
@@ -125,21 +134,11 @@ if (!config.skipMorganInTest) {
 }
 
 app.use(jsonBody());
-app.use(express.static('public'));
+app.use(express.static(staticDir));
 
 // Auth middleware on all routes
 app.use(extractAuth);
-app.use(async (req, res, next) => {
-  req.currentUser = null;
-  if (!req.authUser) return next();
-  try {
-    const user = await User.findById(req.authUser.id);
-    req.currentUser = User.sanitizeUser(user);
-    next();
-  } catch (error) {
-    next(error);
-  }
-});
+app.use(loadCurrentUser(() => User));
 
 // ==================== HELPER MIDDLEWARE ====================
 
@@ -190,18 +189,18 @@ app.get('/api/auth/config', (req, res) => {
 app.post('/api/auth/login', adminAuthLimiter, async (req, res) => {
   try {
     const { slug, password } = req.body;
-    if (!slug || !password) {
-      return res.status(400).json({ error: 'slug and password required' });
+    if (!slug || !password || typeof slug !== 'string' || typeof password !== 'string') {
+      return res.status(400).json({ error: 'slug and password required', code: 'VALIDATION_FAILED' });
     }
 
     const user = await User.findBySlug(slug);
     if (!user) {
-      return res.status(401).json({ error: 'Invalid credentials' });
+      return res.status(401).json({ error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' });
     }
 
     const valid = await User.verifyPassword(user, password);
     if (!valid) {
-      return res.status(401).json({ error: 'Invalid credentials' });
+      return res.status(401).json({ error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' });
     }
 
     const token = generateToken(user);
@@ -213,7 +212,7 @@ app.post('/api/auth/login', adminAuthLimiter, async (req, res) => {
 });
 
 // SSO: redirect to Authentik authorization page
-app.get('/api/auth/sso/redirect', (req, res) => {
+app.get('/api/auth/sso/redirect', ssoStartLimiter, (req, res) => {
   if (config.oidcEnabled) {
     if (!oidcAuth) return res.status(404).json({ error: 'SSO not enabled' });
     return oidcAuth.redirect(req, res);
@@ -345,8 +344,8 @@ app.post('/api/admin/invites', requireAdmin, async (req, res) => {
 });
 
 app.post('/api/admin/invites/:id/revoke', requireAdmin, async (req, res) => {
-  const id = parseInt(req.params.id);
-  if (!Number.isInteger(id) || id < 1) {
+  const id = getCredentialUserId(req.params.id);
+  if (id === null) {
     return res.status(400).json({ error: 'Invalid invite id' });
   }
 
@@ -407,8 +406,8 @@ app.post('/api/admin/users/:id/password-reset-link', requireAdmin, async (req, r
 });
 
 app.patch('/api/admin/users/:id/access', requireAdmin, async (req, res) => {
-  const id = parseInt(req.params.id);
-  if (!Number.isInteger(id) || id < 1) {
+  const id = getCredentialUserId(req.params.id);
+  if (id === null) {
     return res.status(400).json({ error: 'Invalid user id' });
   }
 
@@ -426,7 +425,7 @@ app.patch('/api/admin/users/:id/access', requireAdmin, async (req, res) => {
   if (updates.is_admin === false && Boolean(user.is_admin)) {
     const otherAdmins = await User.countAdmins(id);
     if (otherAdmins === 0) {
-      return res.status(400).json({ error: 'Cannot remove the last admin' });
+      return res.status(400).json({ error: 'Cannot remove the last admin', code: 'LAST_ADMIN' });
     }
   }
 
@@ -458,7 +457,7 @@ app.post('/api/invites/:token/accept', async (req, res) => {
 
     const slug = normalizeOptionalString(req.body.slug)?.toLowerCase();
     const name = normalizeOptionalString(req.body.name || invite.name_hint);
-    const password = normalizeOptionalString(req.body.password);
+    const { password } = req.body;
 
     if (!slug || !name || !password) {
       return res.status(400).json({ error: 'slug, name, and password are required' });
@@ -469,8 +468,8 @@ app.post('/api/invites/:token/accept', async (req, res) => {
     if (name.length > 100) {
       return res.status(400).json({ error: 'Name is too long' });
     }
-    if (password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters' });
+    if (!isValidNewPassword(password)) {
+      return res.status(400).json(PASSWORD_LENGTH_ERROR);
     }
 
     const user = await db.transaction(async (txDb) => {
@@ -495,6 +494,7 @@ app.post('/api/invites/:token/accept', async (req, res) => {
       if (existingSlug) {
         const error = new Error('Slug is already taken');
         error.statusCode = 409;
+        error.publicCode = 'SLUG_TAKEN';
         throw error;
       }
 
@@ -523,7 +523,7 @@ app.post('/api/invites/:token/accept', async (req, res) => {
     res.status(201).json({ token, user: User.sanitizeUser(user) });
   } catch (error) {
     if (error.statusCode) {
-      return res.status(error.statusCode).json({ error: error.message });
+      return res.status(error.statusCode).json({ error: error.message, code: error.publicCode });
     }
     if (error.message && /unique|duplicate/i.test(error.message)) {
       return res.status(409).json({ error: 'User already exists' });
@@ -558,8 +558,8 @@ app.post('/api/auth/reset-password', passwordResetLimiter, async (req, res, next
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
     return res.status(400).json({ error: 'Invalid reset link', code: 'RESET_LINK_INVALID' });
   }
-  if (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72 || [...password].length < 8) {
-    return res.status(400).json({ error: 'Invalid password length', code: 'INVALID_PASSWORD_LENGTH' });
+  if (!isValidNewPassword(password)) {
+    return res.status(400).json(PASSWORD_LENGTH_ERROR);
   }
   try {
     if (!(await User.resetPassword(token, password))) {
@@ -572,58 +572,55 @@ app.post('/api/auth/reset-password', passwordResetLimiter, async (req, res, next
 });
 
 // Update own profile (email, name, emoji)
-app.put('/api/auth/profile', requireAuth, async (req, res) => {
-  try {
-    const user = await User.findById(req.authUser.id);
-    if (!user) return res.status(404).json({ error: 'User not found' });
+app.put('/api/auth/profile', requireAuth, validateProfile, async (req, res) => {
+  const user = await User.findById(req.authUser.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
 
-    const { email, name, avatar_emoji } = req.body;
+  const { email, name, avatar_emoji, ai_language } = req.body;
+  try {
     await User.updateProfile(user.id, {
       email: email !== undefined ? email : user.email,
       name: name !== undefined ? name : user.name,
-      avatar_emoji: avatar_emoji !== undefined ? avatar_emoji : user.avatar_emoji
+      avatar_emoji: avatar_emoji || user.avatar_emoji,
+      ai_language: ai_language !== undefined ? ai_language : user.ai_language
     });
-
-    const updated = await User.findById(user.id);
-    res.json(User.sanitizeUser(updated));
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    if (databaseClientError(error)?.status === 409) {
+      return res.status(409).json({ error: 'Email is already in use', code: 'EMAIL_IN_USE' });
+    }
+    throw error;
   }
+
+  res.json(User.sanitizeUser(await User.findById(user.id)));
 });
 
-// Change own password
-app.post('/api/auth/change-password', requireAuth, async (req, res) => {
-  try {
-    const { current_password, new_password } = req.body;
-    if (!current_password || !new_password) {
-      return res.status(400).json({ error: 'current_password and new_password required' });
-    }
-    if (new_password.length < 3) {
-      return res.status(400).json({ error: 'Password must be at least 3 characters' });
-    }
-
-    const user = await User.findById(req.authUser.id);
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    const valid = await User.verifyPassword(user, current_password);
-    if (!valid) {
-      return res.status(403).json({ error: 'Current password is incorrect' });
-    }
-
-    await User.changePassword(user.id, new_password);
-    res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
+// Change own password. Revokes every issued session and returns a token for this one.
+app.post('/api/auth/change-password', requireAuth, passwordChangeLimiter, async (req, res) => {
+  const { current_password, new_password } = req.body;
+  if (typeof current_password !== 'string' || !current_password) {
+    return res.status(400).json({ error: 'current_password is required', code: 'VALIDATION_FAILED' });
   }
+  if (!isValidNewPassword(new_password)) {
+    return res.status(400).json(PASSWORD_LENGTH_ERROR);
+  }
+
+  const user = await User.findById(req.authUser.id);
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  if (!(await User.verifyPassword(user, current_password))) {
+    return res.status(403).json({ error: 'Current password is incorrect', code: 'WRONG_PASSWORD' });
+  }
+
+  await User.changePassword(user.id, new_password);
+  res.json({ success: true, token: generateToken(await User.findById(user.id)) });
 });
 
 app.get('/api/users', async (req, res) => {
-  const users = (await User.findAll()).map(u => User.sanitizeUser(u));
+  const users = (await User.findAll()).map(u => User.publicUser(u));
   res.json(users);
 });
 
 app.get('/api/users/:slug', resolveUser, (req, res) => {
-  res.json(User.sanitizeUser(req.wishlistUser));
+  res.json(User.publicUser(req.wishlistUser));
 });
 
 // ==================== CATEGORY & PRIORITY ROUTES ====================
@@ -634,23 +631,18 @@ app.get('/api/categories', async (req, res) => {
   res.json(categories);
 });
 
-app.post('/api/categories', requireAuth, async (req, res) => {
-  try {
-    const category = await Category.create(req.body);
-    res.json(category);
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
+app.post('/api/categories', requireAdmin, validateReferenceCreate, async (req, res) => {
+  res.json(await Category.create(req.body));
 });
 
-app.put('/api/categories/:code', requireAuth, async (req, res) => {
+app.put('/api/categories/:code', requireAdmin, validateReferenceUpdate, async (req, res) => {
   const existing = await Category.findByCode(req.params.code);
   if (!existing) return res.status(404).json({ error: 'Category not found' });
   const updated = await Category.update(req.params.code, req.body);
   res.json(updated);
 });
 
-app.delete('/api/categories/:code', requireAuth, async (req, res) => {
+app.delete('/api/categories/:code', requireAdmin, async (req, res) => {
   await Category.delete(req.params.code);
   res.status(204).send();
 });
@@ -661,23 +653,18 @@ app.get('/api/priorities', async (req, res) => {
   res.json(priorities);
 });
 
-app.post('/api/priorities', requireAuth, async (req, res) => {
-  try {
-    const priority = await Priority.create(req.body);
-    res.json(priority);
-  } catch (error) {
-    res.status(400).json({ error: error.message });
-  }
+app.post('/api/priorities', requireAdmin, validateReferenceCreate, async (req, res) => {
+  res.json(await Priority.create(req.body));
 });
 
-app.put('/api/priorities/:code', requireAuth, async (req, res) => {
+app.put('/api/priorities/:code', requireAdmin, validateReferenceUpdate, async (req, res) => {
   const existing = await Priority.findByCode(req.params.code);
   if (!existing) return res.status(404).json({ error: 'Priority not found' });
   const updated = await Priority.update(req.params.code, req.body);
   res.json(updated);
 });
 
-app.delete('/api/priorities/:code', requireAuth, async (req, res) => {
+app.delete('/api/priorities/:code', requireAdmin, async (req, res) => {
   await Priority.delete(req.params.code);
   res.status(204).send();
 });
@@ -728,7 +715,7 @@ app.put('/api/users/:slug/gifts/:id', resolveUser, requireOwner, validateGiftUpd
   res.json(Gift.sanitizeGift(updated));
 });
 
-app.delete('/api/users/:slug/gifts/:id', resolveUser, requireOwner, async (req, res) => {
+app.delete('/api/users/:slug/gifts/:id', resolveUser, requireOwner, validateGiftId, async (req, res) => {
   const id = parseInt(req.params.id);
   const gift = await Gift.findById(id);
   if (!gift || gift.user_id !== req.wishlistUser.id) {
@@ -738,6 +725,15 @@ app.delete('/api/users/:slug/gifts/:id', resolveUser, requireOwner, async (req, 
   res.status(204).send();
 });
 
+// Explain why a conditional state change did not apply (the gift may have changed meanwhile).
+function sendReservationConflict(res, gift, secretCode) {
+  if (!gift) return res.status(404).json({ error: 'Not found' });
+  if (gift.status === 'gifted') return res.status(400).json({ error: 'Gift is archived', code: 'GIFT_ARCHIVED' });
+  if (secretCode === undefined) return res.status(400).json({ error: 'Already reserved', code: 'ALREADY_RESERVED' });
+  if (!gift.reserved) return res.status(400).json({ error: 'Not reserved', code: 'NOT_RESERVED' });
+  return res.status(403).json({ error: 'Wrong secret code', code: 'WRONG_SECRET_CODE' });
+}
+
 app.post('/api/users/:slug/gifts/:id/reserve', reservationLimiter, resolveUser, validateReserve, async (req, res) => {
   const { secret_code, reserved_by } = req.body;
   const id = parseInt(req.params.id);
@@ -746,9 +742,9 @@ app.post('/api/users/:slug/gifts/:id/reserve', reservationLimiter, resolveUser, 
   if (!gift || gift.user_id !== req.wishlistUser.id) {
     return res.status(404).json({ error: 'Not found' });
   }
-  if (gift.reserved) return res.status(400).json({ error: 'Already reserved' });
 
   const updated = await Gift.reserve(id, secret_code, reserved_by);
+  if (!updated) return sendReservationConflict(res, await Gift.findById(id));
   res.json(Gift.sanitizeGift(updated));
 });
 
@@ -760,10 +756,9 @@ app.post('/api/users/:slug/gifts/:id/unreserve', reservationLimiter, resolveUser
   if (!gift || gift.user_id !== req.wishlistUser.id) {
     return res.status(404).json({ error: 'Not found' });
   }
-  if (!gift.reserved) return res.status(400).json({ error: 'Not reserved' });
-  if (gift.secret_code !== secret_code) return res.status(403).json({ error: 'Unauthorized' });
 
-  const updated = await Gift.unreserve(id);
+  const updated = await Gift.unreserve(id, secret_code);
+  if (!updated) return sendReservationConflict(res, await Gift.findById(id), secret_code);
   res.json(Gift.sanitizeGift(updated));
 });
 
@@ -775,14 +770,13 @@ app.post('/api/users/:slug/gifts/:id/purchased', reservationLimiter, resolveUser
   if (!gift || gift.user_id !== req.wishlistUser.id) {
     return res.status(404).json({ error: 'Not found' });
   }
-  if (!gift.reserved) return res.status(400).json({ error: 'Not reserved' });
-  if (gift.secret_code !== secret_code) return res.status(403).json({ error: 'Unauthorized' });
 
-  const updated = await Gift.markPurchased(id);
+  const updated = await Gift.markPurchased(id, secret_code);
+  if (!updated) return sendReservationConflict(res, await Gift.findById(id), secret_code);
   res.json(Gift.sanitizeGift(updated));
 });
 
-app.post('/api/users/:slug/gifts/:id/gifted', resolveUser, requireOwner, async (req, res) => {
+app.post('/api/users/:slug/gifts/:id/gifted', resolveUser, requireOwner, validateGiftId, async (req, res) => {
   const id = parseInt(req.params.id);
 
   const gift = await Gift.findById(id);
@@ -824,8 +818,9 @@ app.post('/api/parse-gift', requireAuth, requireAiAccess, async (req, res, next)
       inputText = `URL: ${text}\n\nPage Info:\nTitle: ${metadata.title}\nDescription: ${metadata.description || 'N/A'}\nImage: ${metadata.image || 'N/A'}`;
     }
 
-    const languageMap = { ru: 'Russian', en: 'English', sr: 'Serbian' };
-    const descriptionLanguage = languageMap[locale] || 'Russian';
+    // The language chosen in the profile wins; until then, follow the interface.
+    const profileLanguage = languageNames[req.currentUser.ai_language];
+    const descriptionLanguage = profileLanguage || (Object.hasOwn(languageNames, locale) && languageNames[locale]) || languageNames.ru;
 
     const genAI = new GoogleGenerativeAI(config.geminiApiKey);
     const model = genAI.getGenerativeModel({ model: config.geminiModel });
@@ -852,7 +847,7 @@ Return JSON in this exact format:
 
 Rules:
 - ALWAYS generate a personal description in ${descriptionLanguage}
-- Focus on WHY someone would want this
+${profileLanguage ? `- Write the name in ${profileLanguage} too, but keep brand and model names unchanged\n` : ''}- Focus on WHY someone would want this
 - Keep descriptions concise (1-2 sentences) but personal
 - Default to medium priority if unclear
 - Return null for missing optional fields
@@ -902,7 +897,13 @@ app.use('/api/*', (req, res) => {
   res.status(404).json({ error: 'API endpoint not found' });
 });
 
-app.use((err, req, res, _next) => {
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const clientError = databaseClientError(err);
+  if (clientError) return res.status(clientError.status).json(clientError.body);
+  if (Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: 'Bad request' });
+  }
   console.error('Error:', err);
   if (err.name === 'ValidationError') {
     return res.status(400).json({ error: err.message });
@@ -915,9 +916,8 @@ app.use((err, req, res, _next) => {
 
 // Static files & SPA fallback
 if (process.env.NODE_ENV !== 'development') {
-  app.use(express.static(path.join(__dirname, 'public')));
   app.get('*', (req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+    res.sendFile(path.join(staticDir, 'index.html'));
   });
 }
 

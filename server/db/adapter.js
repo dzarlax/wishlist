@@ -13,6 +13,13 @@ class SqliteAdapter {
   constructor(db, saveCallback) {
     this.db = db;
     this._save = saveCallback;
+    this._transactionDone = null;
+  }
+
+  // All requests share one connection: statements from outside a running
+  // transaction must wait, or they would become part of it.
+  async _ready() {
+    while (this._transactionDone) await this._transactionDone;
   }
 
   /**
@@ -31,6 +38,7 @@ class SqliteAdapter {
   }
 
   async query(sql, params = []) {
+    await this._ready();
     if (params.length > 0) {
       // exec() doesn't support params — use prepare/bind
       return { rows: await this.getAll(sql, params) };
@@ -40,6 +48,7 @@ class SqliteAdapter {
   }
 
   async run(sql, params = []) {
+    await this._ready();
     this.db.run(sql, params);
     const changes = this.db.getRowsModified();
     if (this._save) this._save();
@@ -47,6 +56,7 @@ class SqliteAdapter {
   }
 
   async getOne(sql, params = []) {
+    await this._ready();
     // Use prepare/bind/step for parameterized single-row queries
     const stmt = this.db.prepare(sql);
     try {
@@ -65,6 +75,7 @@ class SqliteAdapter {
   }
 
   async getAll(sql, params = []) {
+    await this._ready();
     if (params.length > 0) {
       // Use prepare/bind for parameterized queries
       const stmt = this.db.prepare(sql);
@@ -94,9 +105,11 @@ class SqliteAdapter {
    * Executes INSERT then SELECT last_insert_rowid().
    */
   async insert(sql, params = []) {
+    await this._ready();
     this.db.run(sql, params);
-    if (this._save) this._save();
+    // Read the id before saving: sql.js export() reopens the connection and resets it.
     const result = this.db.exec('SELECT last_insert_rowid() as id');
+    if (this._save) this._save();
     return this._toObjects(result)[0]?.id;
   }
 
@@ -105,14 +118,24 @@ class SqliteAdapter {
   }
 
   async transaction(callback) {
-    await this.run('BEGIN IMMEDIATE');
+    await this._ready();
+    let finish;
+    this._transactionDone = new Promise(resolve => { finish = resolve; });
     try {
-      const result = await callback(this);
-      await this.run('COMMIT');
-      return result;
-    } catch (error) {
-      await this.run('ROLLBACK');
-      throw error;
+      this.db.run('BEGIN IMMEDIATE');
+      try {
+        // No save callback inside: export() would close the connection and drop the transaction.
+        const result = await callback(new SqliteAdapter(this.db, null));
+        this.db.run('COMMIT');
+        if (this._save) this._save();
+        return result;
+      } catch (error) {
+        try { this.db.run('ROLLBACK'); } catch { /* already rolled back or committed */ }
+        throw error;
+      }
+    } finally {
+      this._transactionDone = null;
+      finish();
     }
   }
 

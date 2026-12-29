@@ -19,8 +19,15 @@ async function initDatabase(options = {}) {
 }
 
 async function initPostgres(databaseUrl) {
-  const { Pool } = require('pg');
+  const { Pool, types } = require('pg');
+  // pg returns BIGINT (COUNT) and NUMERIC (prices) as strings; the app compares
+  // and sorts them as numbers, exactly like SQLite returns them.
+  types.setTypeParser(types.builtins.INT8, Number);
+  types.setTypeParser(types.builtins.NUMERIC, Number);
+
   const pool = new Pool({ connectionString: databaseUrl });
+  // Without a listener, a dropped idle connection would terminate the process.
+  pool.on('error', error => console.error('PostgreSQL idle client error:', error.message));
 
   // Test connection
   const client = await pool.connect();

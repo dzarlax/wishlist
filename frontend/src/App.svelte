@@ -157,6 +157,12 @@
     }
 
     passwordResetToken = null;
+    if (hash.startsWith('#/login-error')) {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      toasts.error(
+        $t(hash.includes('rate_limited') ? 'serverErrors.RATE_LIMITED' : 'auth.ssoFailed')
+      );
+    }
     inviteToken = getInviteTokenFromHash();
     if (inviteToken) {
       currentUser = null;
@@ -180,7 +186,11 @@
   }
 
   function closePasswordReset() {
-    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname + window.location.search
+    );
     handleHashChange();
   }
 

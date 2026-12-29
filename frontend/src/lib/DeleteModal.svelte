@@ -6,6 +6,7 @@
   import { deleteUserGift } from './utils/api.js';
   import { toasts } from './stores/toasts.js';
   import { designSystem } from './utils/design-system.js';
+  import { isBackdropActivation } from './utils/modal.js';
 
   export let gift;
   export let userSlug = null;
@@ -36,6 +37,12 @@
     }
   }
 
+  function handleBackdropKeydown(event) {
+    if (!isBackdropActivation(event)) return;
+    event.preventDefault();
+    dispatch('close');
+  }
+
   function handleKeydown(event) {
     if (event.key === 'Escape') dispatch('close');
   }
@@ -47,7 +54,7 @@
   class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
   transition:scale={{ duration: 200, start: 0.95, easing: quintOut }}
   on:click={handleClickOutside}
-  on:keydown={handleKeydown}
+  on:keydown={handleBackdropKeydown}
   role="button"
   tabindex="-1"
   aria-label="Close modal"

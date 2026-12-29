@@ -9,6 +9,8 @@ class GiftModel {
     if (!gift) return null;
     const sanitized = { ...gift };
     delete sanitized.secret_code;
+    // Everyone, the owner included, reads this response: never reveal the giver.
+    delete sanitized.reserved_by;
     sanitized.reserved = Boolean(sanitized.reserved);
     // Build display price: prefer structured fields, fall back to legacy text
     if (sanitized.price_amount != null) {
@@ -48,20 +50,21 @@ class GiftModel {
     const id = await this.db.insert(
       `INSERT INTO gifts (name, description, category_code, priority_code, link, image_url, price, price_amount, price_currency, user_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [name || null, description || null, category_code || null, priority_code || null, link || null, image_url || null, price || null, price_amount || null, price_currency || 'EUR', user_id || null]
+      [name || null, description || null, category_code || null, priority_code || null, link || null, image_url || null, price || null, price_amount ?? null, price_currency || 'EUR', user_id || null]
     );
     return this.findById(id);
   }
 
+  /** Partial update: omitted fields keep their value, null or '' clears them. */
   async update(id, data) {
-    const { name, description, category_code, priority_code, link, image_url, price, price_amount, price_currency } = data;
-
-    await this.db.run(
-      `UPDATE gifts
-       SET name = ?, description = ?, category_code = ?, priority_code = ?, link = ?, image_url = ?, price = ?, price_amount = ?, price_currency = ?
-       WHERE id = ?`,
-      [name || null, description || null, category_code || null, priority_code || null, link || null, image_url || null, price || null, price_amount || null, price_currency || null, id]
-    );
+    const columns = ['name', 'description', 'category_code', 'priority_code', 'link', 'image_url', 'price', 'price_amount', 'price_currency'];
+    const changed = columns.filter(column => data[column] !== undefined);
+    if (changed.length > 0) {
+      await this.db.run(
+        `UPDATE gifts SET ${changed.map(column => `${column} = ?`).join(', ')} WHERE id = ?`,
+        [...changed.map(column => (data[column] === '' ? null : data[column])), id]
+      );
+    }
     return this.findById(id);
   }
 
@@ -69,31 +72,39 @@ class GiftModel {
     await this.db.run('DELETE FROM gifts WHERE id = ?', [id]);
   }
 
+  // State changes check the current state in the UPDATE itself, so of several
+  // simultaneous requests only one can win. They return null when nothing changed.
+
   async reserve(id, secretCode, reservedBy) {
-    const reservedVal = this.db.dialect === 'postgres' ? true : 1;
-    await this.db.run(
+    const { changes } = await this.db.run(
       `UPDATE gifts
        SET reserved = ?, secret_code = ?, reserved_by = ?, reserved_at = CURRENT_TIMESTAMP, status = 'reserved'
-       WHERE id = ?`,
-      [reservedVal, secretCode, reservedBy || 'Аноним', id]
+       WHERE id = ? AND reserved = ? AND COALESCE(status, 'available') = 'available'`,
+      [this._bool(true), secretCode, reservedBy || 'Аноним', id, this._bool(false)]
     );
-    return this.findById(id);
+    return changes === 1 ? this.findById(id) : null;
   }
 
-  async unreserve(id) {
-    const reservedVal = this.db.dialect === 'postgres' ? false : 0;
-    await this.db.run(
+  async unreserve(id, secretCode) {
+    const { changes } = await this.db.run(
       `UPDATE gifts
        SET reserved = ?, secret_code = NULL, reserved_by = NULL, reserved_at = NULL, status = 'available'
-       WHERE id = ?`,
-      [reservedVal, id]
+       WHERE id = ? AND reserved = ? AND secret_code = ? AND status <> 'gifted'`,
+      [this._bool(false), id, this._bool(true), secretCode]
     );
-    return this.findById(id);
+    return changes === 1 ? this.findById(id) : null;
   }
 
-  async markPurchased(id) {
-    await this.db.run("UPDATE gifts SET status = 'purchased' WHERE id = ?", [id]);
-    return this.findById(id);
+  async markPurchased(id, secretCode) {
+    const { changes } = await this.db.run(
+      "UPDATE gifts SET status = 'purchased' WHERE id = ? AND reserved = ? AND secret_code = ? AND status <> 'gifted'",
+      [id, this._bool(true), secretCode]
+    );
+    return changes === 1 ? this.findById(id) : null;
+  }
+
+  _bool(value) {
+    return this.db.dialect === 'postgres' ? value : Number(value);
   }
 
   async markGifted(id) {
@@ -103,12 +114,12 @@ class GiftModel {
 
   async countAll() {
     const row = await this.db.getOne('SELECT COUNT(*) as count FROM gifts');
-    return row?.count || 0;
+    return Number(row?.count) || 0;
   }
 
   async assignOrphans(userId) {
     const row = await this.db.getOne('SELECT COUNT(*) as count FROM gifts WHERE user_id IS NULL');
-    const orphanCount = row?.count || 0;
+    const orphanCount = Number(row?.count) || 0;
     if (orphanCount > 0) {
       await this.db.run('UPDATE gifts SET user_id = ? WHERE user_id IS NULL', [userId]);
     }

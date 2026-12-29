@@ -167,7 +167,7 @@
     "priorities": "Prioriteti",
     "prioritiesDescription": "Oznake važnosti koje pomažu u sortiranju želja.",
     "profile": "Profil",
-    "profileDescription": "Email i lozinka trenutnog vlasnika liste želja.",
+    "profileDescription": "Email, jezik AI i lozinka trenutnog vlasnika liste želja.",
     "adminDescription": "Pozivnice, AI pristup i korisnička prava.",
     "sortOrder": "Redosled",
     "translations": "Prevodi",
@@ -180,7 +180,10 @@
     "email": "Email",
     "passwordChanged": "Lozinka promenjena",
     "profileUpdated": "Profil ažuriran",
-    "passwordMismatch": "Lozinke se ne poklapaju"
+    "passwordMismatch": "Lozinke se ne poklapaju",
+    "aiLanguage": "Jezik AI popunjavanja",
+    "aiLanguageAuto": "Kao u interfejsu",
+    "aiLanguageHint": "Na ovom jeziku AI piše naziv i opis poklona."
   },
   "auth": {
     "login": "Prijavi se",
@@ -194,7 +197,8 @@
     "or": "ili",
     "sessionExpired": "Sesija je istekla, prijavite se ponovo",
     "wishlistAddress": "Login",
-    "wishlistAddressPlaceholder": "alexey"
+    "wishlistAddressPlaceholder": "alexey",
+    "ssoFailed": "SSO prijava nije uspela. Pokušajte ponovo ili koristite lozinku."
   },
   "invite": {
     "title": "Registracija preko pozivnice",
@@ -462,5 +466,22 @@
     "👔 Одежда и стиль": "clothing",
     "🏃 Спорт и здоровье": "sports",
     "🎨 Творчество": "creativity"
+  },
+  "serverErrors": {
+    "RATE_LIMITED": "Previše pokušaja. Pokušajte kasnije.",
+    "VALIDATION_FAILED": "Proverite polja: neke vrednosti nisu ispravne.",
+    "ALREADY_RESERVED": "Neko je već rezervisao ovaj poklon.",
+    "NOT_RESERVED": "Ovaj poklon nije rezervisan.",
+    "WRONG_SECRET_CODE": "Pogrešan tajni kod.",
+    "GIFT_ARCHIVED": "Ovaj poklon je već primljen.",
+    "INVALID_CREDENTIALS": "Pogrešno korisničko ime ili lozinka.",
+    "WRONG_PASSWORD": "Trenutna lozinka nije tačna.",
+    "INVALID_PASSWORD_LENGTH": "Unesite najmanje 8 znakova i najviše 72 bajta.",
+    "LAST_ADMIN": "Ne možete ukloniti poslednjeg administratora.",
+    "SLUG_TAKEN": "Ova adresa je već zauzeta.",
+    "EMAIL_IN_USE": "Ovaj email se već koristi.",
+    "ALREADY_EXISTS": "Ovo već postoji.",
+    "SESSION_EXPIRED": "Sesija je istekla. Prijavite se ponovo.",
+    "NETWORK": "Nema veze sa serverom."
   }
 }

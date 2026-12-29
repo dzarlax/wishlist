@@ -4,6 +4,7 @@
   import { quintOut } from 'svelte/easing';
   import { t, formatPrice, formatDate } from './utils/i18n.js';
   import { getPriorityColors } from './utils/design-system.js';
+  import { isBackdropActivation } from './utils/modal.js';
 
   export let gift;
   export let isOwner = false;
@@ -43,18 +44,10 @@
     }
   }
 
-  function handleBackdropKeydown(e) {
-    const target = e.target;
-    const isInput =
-      target.tagName === 'INPUT' ||
-      target.tagName === 'TEXTAREA' ||
-      target.tagName === 'SELECT' ||
-      target.isContentEditable;
-    if (isInput) return;
-
-    if (e.key === 'Enter' || e.key === ' ') {
-      dispatch('close');
-    }
+  function handleBackdropKeydown(event) {
+    if (!isBackdropActivation(event)) return;
+    event.preventDefault();
+    dispatch('close');
   }
 </script>
 
@@ -148,7 +141,9 @@
       {/if}
 
       {#if isOwner && (gift.created_at || gift.reserved_at)}
-        <section class="rounded-modal border border-black/[0.08] dark:border-white/[0.08] bg-white/55 dark:bg-white/[0.03] p-4 space-y-2">
+        <section
+          class="rounded-modal border border-black/[0.08] dark:border-white/[0.08] bg-white/55 dark:bg-white/[0.03] p-4 space-y-2"
+        >
           {#if gift.reserved_at}
             <p class="text-sm text-black/60 dark:text-white/60">
               {$t('modals.view.reservedAt')}: {$formatDate(gift.reserved_at)}

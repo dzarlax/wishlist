@@ -8,12 +8,14 @@ const perClient = {
   validate: { xForwardedForHeader: false },
 };
 
+const RATE_LIMITED = { error: 'Too many attempts. Please try again later.', code: 'RATE_LIMITED' };
+
 // Rate limiter for admin authentication attempts
 // Limits: 10 attempts per 15 minutes per IP
 const adminAuthLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 10,
-  message: { error: 'Слишком много попыток авторизации. Попробуйте позже.' },
+  message: RATE_LIMITED,
   standardHeaders: true,
   legacyHeaders: false,
   ...perClient,
@@ -24,7 +26,7 @@ const adminAuthLimiter = rateLimit({
 const reservationLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 20,
-  message: { error: 'Слишком много попыток бронирования. Попробуйте позже.' },
+  message: RATE_LIMITED,
   standardHeaders: true,
   legacyHeaders: false,
   ...perClient,
@@ -39,8 +41,30 @@ const passwordResetLimiter = rateLimit({
   ...perClient,
 });
 
+// A stolen session must not be able to brute-force the current password.
+const passwordChangeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: RATE_LIMITED,
+  standardHeaders: true,
+  legacyHeaders: false,
+  ...perClient,
+});
+
+// Every SSO start keeps server-side state, so one client must not fill it.
+const ssoStartLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 30,
+  handler: (req, res) => res.redirect('/#/login-error?error=rate_limited'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  ...perClient,
+});
+
 module.exports = {
   adminAuthLimiter,
   reservationLimiter,
   passwordResetLimiter,
+  passwordChangeLimiter,
+  ssoStartLimiter,
 };

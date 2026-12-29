@@ -1,128 +1,110 @@
 const { body, param, validationResult } = require('express-validator');
+const { languageNames } = require('../utils/translate');
 
-// Helper to check validation results
+const MAX_ID = 2147483647; // PostgreSQL INTEGER
+const CURRENCIES = ['EUR', 'USD', 'RSD'];
+
 const checkValidation = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({
-      error: 'Ошибка валидации',
+      error: 'Validation failed',
+      code: 'VALIDATION_FAILED',
       details: errors.array().map(err => ({ field: err.path, message: err.msg }))
     });
   }
   next();
 };
 
-// Validation rules
-const validateGiftCreate = [
-  body('name')
-    .trim()
-    .notEmpty().withMessage('Название обязательно')
-    .isLength({ min: 1, max: 200 }).withMessage('Название должно быть от 1 до 200 символов'),
-  body('description')
-    .optional()
-    .trim()
-    .isLength({ max: 1000 }).withMessage('Описание не может превышать 1000 символов'),
-  body('category')
-    .optional()
-    .trim()
-    .isLength({ max: 100 }).withMessage('Категория не может превышать 100 символов'),
-  body('priority')
-    .optional()
-    .trim()
-    .isIn(['🔥 Очень хочу', '⭐ Было бы здорово', '💭 Просто мечта'])
-    .withMessage('Некорректный приоритет'),
-  body('link')
-    .optional()
-    .trim()
-    .isURL({ allow_underscores: true }).withMessage('Некорректная ссылка')
-    .isLength({ max: 500 }).withMessage('Ссылка не может превышать 500 символов'),
-  body('image_url')
-    .optional()
-    .trim()
-    .isURL({ allow_underscores: true }).withMessage('Некорректная ссылка на изображение')
-    .isLength({ max: 500 }).withMessage('Ссылка не может превышать 500 символов'),
-  body('price')
-    .optional()
-    .trim()
-    .isLength({ max: 50 }).withMessage('Цена не может превышать 50 символов'),
-  checkValidation
+const giftId = () => param('id').isInt({ min: 1, max: MAX_ID }).withMessage('Invalid gift id');
+
+// isString() comes first: other validators coerce arrays and objects.
+const text = (field, max) => body(field)
+  .optional({ values: 'null' })
+  .isString().withMessage(`${field} must be a string`).bail()
+  .trim()
+  .isLength({ max }).withMessage(`${field} must be at most ${max} characters`);
+
+const requiredText = (field, max, min = 1) => body(field)
+  .isString().withMessage(`${field} is required`).bail()
+  .trim()
+  .isLength({ min, max }).withMessage(`${field} must be ${min}-${max} characters`);
+
+const url = field => body(field)
+  .optional({ values: 'falsy' })
+  .isString().withMessage(`${field} must be a string`).bail()
+  .trim()
+  .isURL({ allow_underscores: true }).withMessage(`${field} must be a valid URL`)
+  .isLength({ max: 500 }).withMessage(`${field} must be at most 500 characters`);
+
+const giftFields = () => [
+  text('description', 1000),
+  text('category_code', 100),
+  text('priority_code', 100),
+  url('link'),
+  url('image_url'),
+  text('price', 50),
+  body('price_amount')
+    .optional({ values: 'null' })
+    .custom(value => ['number', 'string'].includes(typeof value)).withMessage('price_amount must be a number').bail()
+    .isFloat({ min: 0, max: 1e12 }).withMessage('price_amount must be a non-negative number')
+    .toFloat(),
+  body('price_currency')
+    .optional({ values: 'null' })
+    .isIn(CURRENCIES).withMessage(`price_currency must be one of ${CURRENCIES.join(', ')}`)
 ];
+
+const validateGiftCreate = [requiredText('name', 200), ...giftFields(), checkValidation];
 
 const validateGiftUpdate = [
-  param('id')
-    .isInt({ min: 1 }).withMessage('Некорректный ID подарка'),
-  body('name')
-    .optional()
-    .trim()
-    .notEmpty().withMessage('Название не может быть пустым')
-    .isLength({ min: 1, max: 200 }).withMessage('Название должно быть от 1 до 200 символов'),
-  body('description')
-    .optional()
-    .trim()
-    .isLength({ max: 1000 }).withMessage('Описание не может превышать 1000 символов'),
-  body('category')
-    .optional()
-    .trim()
-    .isLength({ max: 100 }).withMessage('Категория не может превышать 100 символов'),
-  body('priority')
-    .optional()
-    .trim()
-    .isIn(['🔥 Очень хочу', '⭐ Было бы здорово', '💭 Просто мечта'])
-    .withMessage('Некорректный приоритет'),
-  body('link')
-    .optional()
-    .trim()
-    .isURL({ allow_underscores: true }).withMessage('Некорректная ссылка')
-    .isLength({ max: 500 }).withMessage('Ссылка не может превышать 500 символов'),
-  body('image_url')
-    .optional()
-    .trim()
-    .isURL({ allow_underscores: true }).withMessage('Некорректная ссылка на изображение')
-    .isLength({ max: 500 }).withMessage('Ссылка не может превышать 500 символов'),
-  body('price')
-    .optional()
-    .trim()
-    .isLength({ max: 50 }).withMessage('Цена не может превышать 50 символов'),
+  giftId(),
+  requiredText('name', 200).optional(),
+  ...giftFields(),
   checkValidation
 ];
 
-const validateGiftId = [
-  param('id')
-    .isInt({ min: 1 }).withMessage('Некорректный ID подарка'),
-  checkValidation
-];
+const validateGiftId = [giftId(), checkValidation];
+
+const validateSecretCode = [giftId(), requiredText('secret_code', 100, 3), checkValidation];
 
 const validateReserve = [
-  param('id')
-    .isInt({ min: 1 }).withMessage('Некорректный ID подарка'),
-  body('secret_code')
-    .trim()
-    .notEmpty().withMessage('Секретный код обязателен')
-    .isLength({ min: 3, max: 100 }).withMessage('Секретный код должен быть от 3 до 100 символов'),
-  body('reserved_by')
-    .optional()
-    .trim()
-    .isLength({ max: 100 }).withMessage('Имя не может превышать 100 символов'),
+  giftId(),
+  requiredText('secret_code', 100, 3),
+  text('reserved_by', 100),
   checkValidation
 ];
 
-const validateUnreserve = [
-  param('id')
-    .isInt({ min: 1 }).withMessage('Некорректный ID подарка'),
-  body('secret_code')
+const referenceFields = [
+  text('emoji', 20),
+  body('sort_order').optional({ values: 'null' }).isInt({ min: -100000, max: 100000 }).withMessage('Invalid sort_order').toInt(),
+  requiredText('name_ru', 100),
+  text('name_en', 100),
+  text('name_sr', 100)
+];
+
+const validateReferenceCreate = [
+  body('code')
+    .isString().bail()
     .trim()
-    .notEmpty().withMessage('Секретный код обязателен')
-    .isLength({ min: 3, max: 100 }).withMessage('Секретный код должен быть от 3 до 100 символов'),
+    .matches(/^[a-z0-9][a-z0-9_-]{0,49}$/i).withMessage('Invalid code'),
+  ...referenceFields,
   checkValidation
 ];
 
-const validatePurchased = [
-  param('id')
-    .isInt({ min: 1 }).withMessage('Некорректный ID подарка'),
-  body('secret_code')
+const validateReferenceUpdate = [...referenceFields, checkValidation];
+
+const validateProfile = [
+  requiredText('name', 100).optional(),
+  text('avatar_emoji', 20),
+  body('email')
+    .optional({ values: 'falsy' })
+    .isString().bail()
     .trim()
-    .notEmpty().withMessage('Секретный код обязателен')
-    .isLength({ min: 3, max: 100 }).withMessage('Секретный код должен быть от 3 до 100 символов'),
+    .isEmail().withMessage('Invalid email'),
+  body('ai_language')
+    .optional({ values: 'null' })
+    .custom(value => typeof value === 'string' && Object.hasOwn(languageNames, value))
+    .withMessage('Unsupported language'),
   checkValidation
 ];
 
@@ -131,7 +113,10 @@ module.exports = {
   validateGiftUpdate,
   validateGiftId,
   validateReserve,
-  validateUnreserve,
-  validatePurchased,
+  validateUnreserve: validateSecretCode,
+  validatePurchased: validateSecretCode,
+  validateReferenceCreate,
+  validateReferenceUpdate,
+  validateProfile,
   checkValidation
 };

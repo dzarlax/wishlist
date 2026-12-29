@@ -20,32 +20,50 @@ npm run frontend
 # Production build
 npm run build
 npm start
+
+# Checks (CI runs all of them)
+npm run lint && npm test
+cd frontend && npm run lint && npm test -- --run
+
+# Also run the regression tests on PostgreSQL, the production database
+TEST_DATABASE_URL=postgres://user:password@localhost:5432/postgres npm test
 ```
 
 ## Architecture Overview
 
-This is a **full-stack application** with Svelte frontend and modular Express.js backend, using SQLite for data persistence.
+This is a **full-stack application** with Svelte frontend and modular Express.js backend, using SQLite or PostgreSQL (`DATABASE_URL`) for data persistence. It hosts several wishlists, one per user.
 
 ### Technology Stack
 
 - **Frontend**: Svelte 5 + Vite 7 + Tailwind CSS 4 (dark theme with slate palette)
-- **Backend**: Express.js with sql.js (SQLite in pure JavaScript)
-- **Database**: Single `gifts` table with in-memory SQLite + file persistence
+- **Backend**: Express.js 4, JWT sessions, optional OIDC SSO
+- **Database**: PostgreSQL (`pg`) in production, sql.js (in-memory SQLite + file) by default
 - **AI**: Google Generative AI (Gemini) for natural language gift parsing
-- **Web Scraping**: cheerio + node-fetch for Open Graph metadata extraction
+- **Web Scraping**: htmlparser2 + node-fetch for Open Graph metadata extraction
 - **Testing**: Vitest for unit tests
 - **Deployment**: Docker multi-stage build
 - **i18n**: Multi-language support (Russian, English, Serbian)
 
 ### Key Architectural Patterns
 
-**Admin vs Anonymous Operations:**
-- Gift CRUD operations (create/update/delete) require admin authentication via `X-Admin-Password` header
-- Admin password is saved in browser localStorage (`localStorage` key: `admin_password`)
-- First time accessing admin features: PasswordModal appears to authenticate
-- Subsequent admin operations: Automatically use saved password from localStorage
-- Reservation operations (reserve/unreserve/purchased) require `secret_code` (set by the person reserving)
-- Admin password defaults to `wishlist2025`, configurable via `ADMIN_PASSWORD` env var
+**Access rules:**
+- Login returns a JWT (`Authorization: Bearer`), stored in `localStorage` as `auth_token`
+- Gift create/update/delete/archive: the wishlist owner (`requireOwner`)
+- Invites, user access, categories and priorities: admins (`requireAdmin`)
+- AI parsing: login plus `can_use_ai`. It writes in `users.ai_language`; NULL means the interface language sent as `locale`
+- Reserve/unreserve/purchased: anonymous, authorized by the `secret_code` chosen when reserving
+- The JWT carries `users.token_version`. Changing or resetting a password increments it, which revokes all earlier tokens
+- `USERS` only creates missing accounts at startup; it never overwrites changes made in the app
+
+**What the API must not reveal:**
+- `reserved_by` and `secret_code` are never returned (`Gift.sanitizeGift`): they would spoil the surprise
+- Public user routes return `User.publicUser` (id, slug, name, avatar_emoji), never email or access flags
+
+**Backend rules:**
+- `withAsyncErrors(app)` forwards rejected async handlers to the error handler. Express 4 does not do this, and an unhandled rejection stops the process
+- Validate every id and body field: PostgreSQL rejects values that SQLite accepts
+- Change reservation state only with conditional `UPDATE ... WHERE` statements (see `Gift.reserve`), not read-then-write
+- Errors are `{ error, code }` with an English message; the frontend translates `code` through `serverErrors.<CODE>`
 
 **AI-Powered Gift Parsing:**
 - `POST /api/parse-gift` endpoint uses Gemini AI to extract gift information
@@ -55,8 +73,7 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 - Automatic priority detection from sentiment phrases
 - Image extraction from product URLs via meta tags
 
-**Database Schema:**
-The `gifts` table contains: `id`, `name`, `description`, `category`, `priority`, `link`, `image_url`, `price`, `reserved`, `secret_code`, `reserved_by`, `reserved_at`, `status`, `created_at`.
+**Database Schema:** tables `users`, `gifts` (`user_id`), `invites`, `categories`, `priorities`, `currency_rates`. See `server/migrations/`.
 
 Priority codes: `hot` (🔥 Очень хочу) > `medium` (⭐ Было бы здорово) > `low` (💭 Просто мечта)
 
@@ -71,79 +88,34 @@ Status transitions: `available` → `reserved` → `purchased` → `gifted` (arc
 - Production: Express serves static files from `frontend/dist/` and handles API routes
 
 **Data Persistence:**
-- sql.js uses in-memory database with 5-second auto-save interval to `wishlist.db`
-- Custom `escapeString()` function prevents SQL injection (no prepared statements in sql.js)
-- Migration system in `server/migrations/` for schema updates
+- All queries go through `server/db/adapter.js`: `?` placeholders, `transaction()`, same interface for both databases
+- SQLite: the file is saved after every write and after COMMIT
+- Migrations in `server/migrations/` must work on both databases
+- `scripts/migrate-sqlite-to-pg.js` copies a SQLite file into an empty PostgreSQL schema
 
 ### Frontend Structure
 
-```
-App.svelte (root, handles all state)
-├── Components:
-│   ├── GiftCard.svelte - Displays individual gift with status badges and actions
-│   ├── PasswordModal.svelte - Admin authentication (saves password to localStorage)
-│   ├── AddGiftModal.svelte - Create new gift with AI autofill section
-│   ├── EditGiftModal.svelte - Update existing gift (uses saved password)
-│   ├── ReserveModal.svelte - Reserve with secret code creation
-│   ├── DeleteModal.svelte - Confirmation dialog
-│   └── components/
-│       ├── Toast.svelte - Individual toast notification
-│       ├── ToastContainer.svelte - Container for all toasts
-│       └── LanguageSwitcher.svelte - Language selection dropdown
-├── Stores:
-│   ├── theme.js - Theme management with localStorage persistence
-│   ├── locale.js - Locale/language management with localStorage persistence
-│   └── toasts.js - Toast notification system
-├── Locales:
-│   ├── ru.json - Russian translations (default)
-│   ├── en.json - English translations
-│   ├── sr.json - Serbian translations
-│   └── index.js - Translation loader and exports
-└── Utils:
-    ├── api.js - API client methods (CRUD operations, password management, parseGift)
-    ├── validation.js - Form validation utilities
-    └── i18n.js - Internationalization utilities (t, formatPrice, formatDate)
-```
+`frontend/src/App.svelte` holds the page state. In `frontend/src/lib/`:
+- `*Modal.svelte`, `GiftCard`, `HomePage`, `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
+- `components/` - toasts, language switcher
+- `stores/` - `auth.js` (token and current user), `theme.js`, `locale.js`, `toasts.js`
+- `locales/` - ru, en, sr; keep the same keys in all three
+- `utils/` - `api.js` (API client), `price.js` (price text parsing), `modal.js` (keyboard helpers), `i18n.js`, design tokens
 
-All modals use Svelte event dispatchers for parent communication.
-
-**Password Management:**
-- `getAdminPassword()` - Retrieves password from localStorage
-- `setAdminPassword(password)` - Saves password to localStorage
-- `clearAdminPassword()` - Removes password from localStorage
-- `apiRequest()` - Automatically adds `X-Admin-Password` header for admin operations
+Modals use Svelte event dispatchers for parent communication.
 
 ### Backend Structure
 
-```
-server.js (main entry point)
-├── config/
-│   └── env.js - Environment configuration & validation (including CORS, Gemini API)
-├── middleware/
-│   ├── rateLimiter.js - Rate limiting for API endpoints
-│   └── validation.js - Request validation middleware
-├── models/
-│   └── Gift.js - Gift model with database operations
-└── migrations/
-    ├── migrationManager.js - Database migration system
-    ├── 0001-initial-schema.js - Initial schema migration
-    ├── 0002-add-category-codes.js - Add category_code column
-    ├── 0003-add-priority-codes.js - Add priority_code column
-    └── 0004-cleanup-schema.js - Final schema cleanup
-```
+`server.js` holds all routes. In `server/`:
+- `config/env.js` - environment configuration and validation
+- `auth/oidc.js` - generic OIDC flow
+- `db/` - database selection and adapters
+- `middleware/` - `auth.js` (JWT), `access.js` (admin/AI), `validation.js`, `rateLimiter.js`
+- `models/` - `Gift.js`, `User.js`, `Invite.js`
+- `migrations/` - numbered migrations and `migrationManager.js`
+- `utils/` - `errors.js`, `password.js`, `client-ip.js`, `metadata.js`, `publicFetch.js` (SSRF-safe fetch), `translate.js`
 
-**API Endpoints:**
-- `GET /api/gifts` - List all gifts
-- `GET /api/gifts/:id` - Get single gift
-- `POST /api/gifts` - Create gift (requires admin auth)
-- `PUT /api/gifts/:id` - Update gift (requires admin auth)
-- `DELETE /api/gifts/:id` - Delete gift (requires admin auth)
-- `POST /api/gifts/:id/reserve` - Reserve gift
-- `POST /api/gifts/:id/unreserve` - Cancel reservation
-- `POST /api/gifts/:id/purchased` - Mark as purchased
-- `POST /api/parse-gift` - AI-powered gift parsing
-- `POST /api/extract-metadata` - Open Graph metadata extraction
-- `GET /health` - Health check endpoint
+**API Endpoints:** listed in README.md; gift routes are under `/api/users/:slug/gifts`.
 
 ### Internationalization (i18n)
 
@@ -172,10 +144,10 @@ server.js (main entry point)
 2. Use with `{$t('key.path')}` in components
 3. For dynamic values, use interpolation: `{$t('key', { param: value })}`
 
-**Price Formatting:**
-- Prices are stored and displayed as plain text (not numbers)
-- Supports custom formats: "15000 ₽", "$100", "5000 RUB + доставка"
-- The `formatPrice` utility simply returns the price as-is
+**Prices:**
+- New prices: `price_amount` (number) + `price_currency` (EUR, USD, RSD); the server returns `price_display` and `price_rsd`
+- Older gifts may have only the text `price` ("5000 ₽ + доставка"): show it and do not wipe it when editing other fields
+- Use `parsePrice` for price text from AI; it returns null rather than guess an unsupported currency
 
 **Date Formatting:**
 - Uses `Intl.DateTimeFormat` for locale-aware date formatting
@@ -185,12 +157,10 @@ server.js (main entry point)
 
 **Development:** Allows localhost origins only (5173, 5174, 5175, 5176, 3000)
 
-**Production:**
-- Defaults to wildcard (`*`) if no `ALLOWED_ORIGINS` is set
-- Can be restricted via environment variable:
-  ```bash
-  ALLOWED_ORIGINS=https://yourdomain.com,https://www.yourdomain.com
-  ```
+**Production:** only the request's own host and `APP_URL`. Add more origins via environment variable (`*` allows all):
+```bash
+ALLOWED_ORIGINS=https://other.example.com
+```
 
 **Docker:**
 ```yaml
@@ -287,16 +257,14 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - ESC key closes modals via `<svelte:window on:keydown />`
 - All form labels have associated `for` attributes matching input `id`s
 - Click outside closes modals
+- Attach the modal's key handler to `svelte:window` only. The backdrop uses `isBackdropActivation`, because key presses inside the dialog bubble up to it
 - No `aria-hidden` on backdrop containers (avoided accessibility conflict with focused dialogs)
 
 **Authentication Flow:**
-1. User clicks "+" to add gift
-2. App checks if password exists in localStorage
-3. If no password: Show PasswordModal
-4. User enters password → Saved to localStorage
-5. AddGiftModal opens
-6. All subsequent admin operations use saved password
-7. Password persists across browser sessions until explicitly cleared
+1. LoginModal logs in with slug and password, or redirects to SSO
+2. The token is stored by `stores/auth.js`; `api.js` adds it to requests
+3. A 401 on an authenticated request clears the session
+4. New users register through an invite link: `#/invite/<token>`
 
 **Gift Card:**
 - Uses semantic `<article>` element instead of `<div>`
@@ -317,11 +285,9 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - Grid layout responsive: 1 column mobile → 4 columns desktop
 - **Toast Notifications**: Use `toasts.success()`, `toasts.error()`, `toasts.info()` for user feedback
 - **API Calls**: Use utility functions from `lib/utils/api.js` instead of raw `fetch()`
-- **Password Management**: Use `getAdminPassword()`, `setAdminPassword()`, don't hardcode passwords
 - **AI Parsing**: Use `parseGift(text)` for AI-powered gift extraction
 - **Form Validation**: Use validation utilities from `lib/utils/validation.js`
 - **Reactive Translations**: Use reactive statements (`$:`) for translations that need to update on locale change
-- **Price as Text**: Always store and display prices as text (supports custom formats like "+ delivery")
 - **CSS Vendor Prefixes**: When using webkit-specific properties, also include standard properties (e.g., `-webkit-line-clamp` + `line-clamp`)
 
 ### TypeScript Configuration
@@ -337,12 +303,16 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 ### Environment Variables
 
 **Required for production:**
-- `ADMIN_PASSWORD` - Admin password for gift CRUD operations
+- `JWT_SECRET` - Signs sessions. If missing or publicly known, a random one is used and sessions end on restart
+- `USERS` - Accounts to create: `slug:Name:password[:emoji[:email]]`, comma-separated
 - `GEMINI_API_KEY` - Google Gemini API key for AI gift parsing
 - `PORT` - Server port (default: 3000)
 
 **Optional:**
-- `GEMINI_MODEL` - Gemini model to use (default: `gemini-1.5-flash`)
+- `DATABASE_URL` - PostgreSQL; without it SQLite at `WISHLIST_DB_PATH`
+- `APP_URL` - Public address (invite links, SSO callback, CORS)
+- `TRUSTED_PROXIES`, `SSRF_*`, `OIDC_*` - See README.md
+- `GEMINI_MODEL` - Gemini model to use (default: `gemini-2.5-flash`)
 - `ALLOWED_ORIGINS` - Comma-separated list of allowed CORS origins
 - `NODE_ENV` - Environment mode (`development` or `production`)
 

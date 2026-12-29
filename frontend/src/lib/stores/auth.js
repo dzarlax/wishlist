@@ -1,4 +1,5 @@
 import { writable, derived } from 'svelte/store';
+import { getServerErrorMessage } from '../utils/i18n.js';
 
 const TOKEN_KEY = 'auth_token';
 const isBrowser = typeof window !== 'undefined';
@@ -69,7 +70,7 @@ function createAuthStore() {
 
     if (!res.ok) {
       const data = await res.json();
-      throw new Error(data.error || 'Login failed');
+      throw new Error(getServerErrorMessage(data, 'Login failed'));
     }
 
     const data = await res.json();
@@ -77,22 +78,15 @@ function createAuthStore() {
     return data.user;
   }
 
-  async function loginWithSso() {
-    const res = await fetch('/api/auth/sso', { method: 'POST' });
-    if (!res.ok) {
-      const data = await res.json();
-      throw new Error(data.error || 'SSO login failed');
-    }
-    const data = await res.json();
-    setSession(data.token, data.user);
-    return data.user;
-  }
-
-  function setSession(newToken, newUser) {
+  function setToken(newToken) {
     if (isBrowser) {
       localStorage.setItem(TOKEN_KEY, newToken);
     }
     token.set(newToken);
+  }
+
+  function setSession(newToken, newUser) {
+    setToken(newToken);
     user.set(newUser);
   }
 
@@ -137,8 +131,8 @@ function createAuthStore() {
     isAuthenticated,
     init,
     loginWithPassword,
-    loginWithSso,
     setSession,
+    setToken,
     refresh,
     logout,
     getToken,

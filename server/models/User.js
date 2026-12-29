@@ -19,9 +19,17 @@ class UserModel {
     delete sanitized.password_reset_hash;
     delete sanitized.password_reset_expires_at;
     delete sanitized.admin_email_override;
+    delete sanitized.token_version;
     sanitized.is_admin = Boolean(sanitized.is_admin);
     sanitized.can_use_ai = Boolean(sanitized.can_use_ai);
     return sanitized;
+  }
+
+  /** Fields that anyone may see: the wishlist header and routing need nothing else. */
+  publicUser(user) {
+    if (!user) return null;
+    const { id, slug, name, avatar_emoji } = user;
+    return { id, slug, name, avatar_emoji };
   }
 
   async findAll() {
@@ -58,44 +66,21 @@ class UserModel {
   }
 
   /**
-   * Seed a user: create if not exists, update if exists.
-   * Hashes the initial password and preserves the current password on later runs.
+   * Seed a user from USERS: create it if missing. An existing user belongs to the
+   * app, so a restart must not undo changes made there. Only two gaps are filled:
+   * an email that was never set, and an admin when the database has none.
    */
   async seed(data) {
     const existing = await this.findBySlug(data.slug);
-    if (existing) {
-      // An explicit admin email change takes precedence over the bootstrap email.
-      const accessFields = [];
-      const accessParams = [];
-      if (data.is_admin !== undefined && !existing.is_admin) {
-        accessFields.push('is_admin = ?');
-        accessParams.push(Boolean(data.is_admin));
-      }
-      if (data.can_use_ai !== undefined && !existing.can_use_ai) {
-        accessFields.push('can_use_ai = ?');
-        accessParams.push(Boolean(data.can_use_ai));
-      }
-      await this.db.run(
-        `UPDATE users SET name = ?, avatar_emoji = ?,
-           password_reset_hash = CASE WHEN NOT admin_email_override AND email IS DISTINCT FROM COALESCE(?, email)
-             THEN NULL ELSE password_reset_hash END,
-           password_reset_expires_at = CASE WHEN NOT admin_email_override AND email IS DISTINCT FROM COALESCE(?, email)
-             THEN NULL ELSE password_reset_expires_at END,
-           email = CASE WHEN admin_email_override THEN email ELSE COALESCE(?, email) END
-           ${accessFields.length ? `, ${accessFields.join(', ')}` : ''} WHERE slug = ?`,
-        [
-          data.name,
-          data.avatar_emoji || existing.avatar_emoji,
-          data.email || null,
-          data.email || null,
-          data.email || null,
-          ...accessParams,
-          data.slug
-        ]
-      );
-      return this.findBySlug(data.slug);
+    if (!existing) return this.create(data);
+
+    if (data.email && !existing.email && !existing.admin_email_override) {
+      await this.db.run('UPDATE users SET email = ? WHERE id = ?', [data.email, existing.id]);
     }
-    return this.create(data);
+    if (data.is_admin && !existing.is_admin && (await this.countAdmins()) === 0) {
+      await this.updateAccess(existing.id, { is_admin: true });
+    }
+    return this.findById(existing.id);
   }
 
   async verifyPassword(user, password) {
@@ -103,18 +88,19 @@ class UserModel {
     if (user.admin_password.startsWith('$2')) {
       return bcrypt.compare(password, user.admin_password);
     }
-    // Legacy plain-text comparison (will be hashed on next seed)
+    // Legacy plain-text comparison
     return user.admin_password === password;
   }
 
   async updateProfile(id, data) {
-    const { email, name, avatar_emoji } = data;
+    const { email, name, avatar_emoji, ai_language } = data;
     await this.db.run(
       `UPDATE users SET
          password_reset_hash = CASE WHEN email IS DISTINCT FROM ? THEN NULL ELSE password_reset_hash END,
          password_reset_expires_at = CASE WHEN email IS DISTINCT FROM ? THEN NULL ELSE password_reset_expires_at END,
-         email = ?, name = ?, avatar_emoji = ? WHERE id = ?`,
-      [email || null, email || null, email || null, name, avatar_emoji, id]
+         admin_email_override = CASE WHEN email IS DISTINCT FROM ? THEN TRUE ELSE admin_email_override END,
+         email = ?, name = ?, avatar_emoji = ?, ai_language = ? WHERE id = ?`,
+      [email || null, email || null, email || null, email || null, name, avatar_emoji, ai_language || null, id]
     );
   }
 
@@ -122,7 +108,7 @@ class UserModel {
     const hashed = await bcrypt.hash(newPassword, 10);
     await this.db.run(
       `UPDATE users SET admin_password = ?, password_reset_hash = NULL,
-         password_reset_expires_at = NULL WHERE id = ?`,
+         password_reset_expires_at = NULL, token_version = token_version + 1 WHERE id = ?`,
       [hashed, id]
     );
   }
@@ -159,7 +145,8 @@ class UserModel {
 
     const hashed = await bcrypt.hash(password, 10);
     const { changes } = await this.db.run(
-      `UPDATE users SET admin_password = ?, password_reset_hash = NULL, password_reset_expires_at = NULL
+      `UPDATE users SET admin_password = ?, password_reset_hash = NULL, password_reset_expires_at = NULL,
+         token_version = token_version + 1
        WHERE id = ? AND password_reset_hash = ? AND password_reset_expires_at > ?`,
       [hashed, user.id, tokenHash, Date.now()]
     );
@@ -192,7 +179,7 @@ class UserModel {
       : 'SELECT COUNT(*) as count FROM users WHERE is_admin = ?';
     const params = excludeId ? [true, excludeId] : [true];
     const row = await this.db.getOne(sql, params);
-    return row?.count || 0;
+    return Number(row?.count) || 0; // PostgreSQL COUNT is a BIGINT
   }
 }
 

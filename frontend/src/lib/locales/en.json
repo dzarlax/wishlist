@@ -167,7 +167,7 @@
     "priorities": "Priorities",
     "prioritiesDescription": "Importance labels used to sort wishlist items.",
     "profile": "Profile",
-    "profileDescription": "Email and password for the current wishlist owner.",
+    "profileDescription": "Email, AI language and password of the current wishlist owner.",
     "adminDescription": "Invites, AI access, and user permissions.",
     "sortOrder": "Sort order",
     "translations": "Translations",
@@ -180,7 +180,10 @@
     "email": "Email",
     "passwordChanged": "Password changed",
     "profileUpdated": "Profile updated",
-    "passwordMismatch": "Passwords don't match"
+    "passwordMismatch": "Passwords don't match",
+    "aiLanguage": "AI autofill language",
+    "aiLanguageAuto": "Same as interface",
+    "aiLanguageHint": "AI writes the gift name and description in this language."
   },
   "auth": {
     "login": "Login",
@@ -194,7 +197,8 @@
     "or": "or",
     "sessionExpired": "Session expired, please log in again",
     "wishlistAddress": "Login",
-    "wishlistAddressPlaceholder": "alexey"
+    "wishlistAddressPlaceholder": "alexey",
+    "ssoFailed": "Sign-in with SSO failed. Try again or use your password."
   },
   "invite": {
     "title": "Invite registration",
@@ -461,5 +465,22 @@
     "👔 Одежда и стиль": "clothing",
     "🏃 Спорт и здоровье": "sports",
     "🎨 Творчество": "creativity"
+  },
+  "serverErrors": {
+    "RATE_LIMITED": "Too many attempts. Please try again later.",
+    "VALIDATION_FAILED": "Check the fields: some values are invalid.",
+    "ALREADY_RESERVED": "Someone has already reserved this gift.",
+    "NOT_RESERVED": "This gift is not reserved.",
+    "WRONG_SECRET_CODE": "Wrong secret code.",
+    "GIFT_ARCHIVED": "This gift has already been received.",
+    "INVALID_CREDENTIALS": "Wrong login or password.",
+    "WRONG_PASSWORD": "Current password is incorrect.",
+    "INVALID_PASSWORD_LENGTH": "Use at least 8 characters and no more than 72 bytes.",
+    "LAST_ADMIN": "You cannot remove the last admin.",
+    "SLUG_TAKEN": "This address is already taken.",
+    "EMAIL_IN_USE": "This email is already in use.",
+    "ALREADY_EXISTS": "This already exists.",
+    "SESSION_EXPIRED": "Your session has expired. Please log in again.",
+    "NETWORK": "Could not reach the server."
   }
 }

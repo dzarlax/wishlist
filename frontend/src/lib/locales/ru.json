@@ -167,7 +167,7 @@
     "priorities": "Приоритеты",
     "prioritiesDescription": "Метки важности, которые помогают сортировать желания.",
     "profile": "Профиль",
-    "profileDescription": "Email и пароль текущего владельца вишлиста.",
+    "profileDescription": "Email, язык AI и пароль текущего владельца вишлиста.",
     "adminDescription": "Инвайты, AI-доступ и права пользователей.",
     "sortOrder": "Порядок",
     "translations": "Переводы",
@@ -180,7 +180,10 @@
     "email": "Email",
     "passwordChanged": "Пароль изменён",
     "profileUpdated": "Профиль обновлён",
-    "passwordMismatch": "Пароли не совпадают"
+    "passwordMismatch": "Пароли не совпадают",
+    "aiLanguage": "Язык AI-заполнения",
+    "aiLanguageAuto": "Как в интерфейсе",
+    "aiLanguageHint": "На этом языке AI пишет название и описание подарка."
   },
   "auth": {
     "login": "Войти",
@@ -194,7 +197,8 @@
     "or": "или",
     "sessionExpired": "Сессия истекла, войдите снова",
     "wishlistAddress": "Логин",
-    "wishlistAddressPlaceholder": "alexey"
+    "wishlistAddressPlaceholder": "alexey",
+    "ssoFailed": "Не удалось войти через SSO. Попробуйте ещё раз или войдите по паролю."
   },
   "invite": {
     "title": "Регистрация по приглашению",
@@ -461,5 +465,22 @@
     "👔 Одежда и стиль": "clothing",
     "🏃 Спорт и здоровье": "sports",
     "🎨 Творчество": "creativity"
+  },
+  "serverErrors": {
+    "RATE_LIMITED": "Слишком много попыток. Попробуйте позже.",
+    "VALIDATION_FAILED": "Проверьте поля: некоторые значения некорректны.",
+    "ALREADY_RESERVED": "Этот подарок уже кто-то забронировал.",
+    "NOT_RESERVED": "Этот подарок не забронирован.",
+    "WRONG_SECRET_CODE": "Неверный секретный код.",
+    "GIFT_ARCHIVED": "Этот подарок уже получен.",
+    "INVALID_CREDENTIALS": "Неверный логин или пароль.",
+    "WRONG_PASSWORD": "Текущий пароль указан неверно.",
+    "INVALID_PASSWORD_LENGTH": "Пароль должен содержать не менее 8 символов и занимать не более 72 байт.",
+    "LAST_ADMIN": "Нельзя снять последнего администратора.",
+    "SLUG_TAKEN": "Этот адрес уже занят.",
+    "EMAIL_IN_USE": "Этот email уже используется.",
+    "ALREADY_EXISTS": "Такая запись уже есть.",
+    "SESSION_EXPIRED": "Сессия истекла. Войдите снова.",
+    "NETWORK": "Нет связи с сервером."
   }
 }

@@ -22,7 +22,7 @@
 
 ## 📋 Как это работает
 
-**Автоматическая сборка и публикация:**
+**Automatic build and publishing:** the image is published only after linting, tests (SQLite and PostgreSQL) and a container start check.
 
 | Событие | Теги образа | Push в Docker Hub |
 |---------|------------|-------------------|
@@ -42,12 +42,17 @@
 ### После автоматической сборки:
 
 ```bash
+# Once: the database file and a permanent secret (a new secret ends all sessions)
+touch wishlist.db
+JWT_SECRET=$(openssl rand -hex 32)
+
 # Запуск последней версии
 docker run -d \
   --name wishlist \
   -p 3000:3000 \
   -v $(pwd)/wishlist.db:/app/wishlist.db \
-  -e ADMIN_PASSWORD="your_password" \
+  -e JWT_SECRET="$JWT_SECRET" \
+  -e USERS="owner:Owner:change_me_please:🎁" \
   dzarlax/wishlist-app:latest
 
 # Запуск конкретной версии
@@ -55,7 +60,8 @@ docker run -d \
   --name wishlist \
   -p 3000:3000 \
   -v $(pwd)/wishlist.db:/app/wishlist.db \
-  -e ADMIN_PASSWORD="your_password" \
+  -e JWT_SECRET="$JWT_SECRET" \
+  -e USERS="owner:Owner:change_me_please:🎁" \
   dzarlax/wishlist-app:v1.0.0
 
 # С docker-compose

@@ -55,6 +55,17 @@ export const t = derived(translationsStore, ($translations) => {
 });
 
 /**
+ * Message for an API error response: translated by its code, or the server text as a fallback.
+ * @param {{ error?: string, code?: string }} data - Error response body
+ * @param {string} fallback - Used when the response has neither
+ */
+export function getServerErrorMessage(data, fallback = '') {
+  let current;
+  translationsStore.subscribe((value) => (current = value))();
+  return current.serverErrors[data?.code] || data?.error || fallback;
+}
+
+/**
  * Get current locale code (non-reactive)
  * @returns {string} Current locale (e.g., 'ru', 'en')
  */

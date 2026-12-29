@@ -31,7 +31,9 @@ async function runMigration(db, version) {
     7: '0007-split-price.js',
     8: '0008-currency-rates.js',
     9: '0009-add-invites-access-flags.js',
-    10: '0010-add-password-reset.js'
+    10: '0010-add-password-reset.js',
+    11: '0011-add-token-version.js',
+    12: '0012-add-ai-language.js'
   }[version];
   const migration = require(`../server/migrations/${file}`);
   await migration.up(db);
@@ -183,10 +185,10 @@ test('invite consume reports losing updates so callers can roll back created use
   }
 });
 
-test('seeded users can bootstrap admin and AI access without replacing passwords', async () => {
+test('seeded users can bootstrap admin and AI access without replacing later changes', async () => {
   const { db, close } = await createDb();
   try {
-    await migrateThrough(db, 10);
+    await migrateThrough(db, 11);
     const userModel = new UserModel(db);
 
     const created = userModel.sanitizeUser(await userModel.seed({
@@ -208,7 +210,7 @@ test('seeded users can bootstrap admin and AI access without replacing passwords
       can_use_ai: false
     });
 
-    assert.equal(updated.name, 'Updated Owner');
+    assert.equal(updated.name, 'Owner');
     assert.equal(userModel.sanitizeUser(updated).is_admin, true);
     assert.equal(userModel.sanitizeUser(updated).can_use_ai, true);
     assert.equal(await userModel.verifyPassword(updated, 'original-password'), true);
@@ -221,12 +223,14 @@ test('seeded users can bootstrap admin and AI access without replacing passwords
 test('admin email survives reseeding, and expired or revoked reset links leave the password intact', async () => {
   const { db, close } = await createDb();
   try {
-    await migrateThrough(db, 9);
+    await migrateThrough(db, 12);
     const users = new UserModel(db);
     const seed = { slug: 'test-owner', name: 'Owner', admin_password: 'original-password', email: 'old@example.test' };
     const original = await users.create(seed);
     await runMigration(db, 10);
     await runMigration(db, 10);
+    await runMigration(db, 11);
+    await runMigration(db, 11);
 
     const emailLink = await users.createPasswordReset(original.id);
     await users.updateAdminEmail(original.id, 'New@example.test');
@@ -532,9 +536,13 @@ test('local password login and owner APIs work over HTTP with OIDC disabled', as
   const currentPassword = await request('/api/auth/login', 'POST', { slug: 'other', password: 'new-test-password' });
   assert.equal(previousPassword.status, 401);
   assert.equal(currentPassword.status, 200);
-  const existingSession = await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${other.token}` } });
-  assert.equal(existingSession.status, 200);
-  const profile = await existingSession.json();
+  const oldSession = await fetch(`${baseUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${other.token}` } });
+  assert.equal(oldSession.status, 401, 'a password reset revokes sessions issued before it');
+  const newSession = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${(await currentPassword.json()).token}` }
+  });
+  assert.equal(newSession.status, 200);
+  const profile = await newSession.json();
   assert.equal(profile.email, 'Other.New@example.test');
   assert.equal('password_reset_hash' in profile, false);
   assert.equal('password_reset_expires_at' in profile, false);

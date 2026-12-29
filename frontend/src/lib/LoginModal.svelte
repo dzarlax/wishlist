@@ -6,6 +6,7 @@
   import { auth } from './stores/auth.js';
   import { t } from './utils/i18n.js';
   import { designSystem } from './utils/design-system.js';
+  import { isBackdropActivation, isInputEnter } from './utils/modal.js';
 
   export let userSlug = null;
 
@@ -26,7 +27,7 @@
 
   async function handlePasswordLogin() {
     const slug = userSlug || normalizeUsername(wishlistAddress);
-    if (!password.trim() || !slug) return;
+    if (loading || !password.trim() || !slug) return;
     loading = true;
 
     try {
@@ -51,9 +52,15 @@
     }
   }
 
+  function handleBackdropKeydown(event) {
+    if (!isBackdropActivation(event)) return;
+    event.preventDefault();
+    dispatch('close');
+  }
+
   function handleKeydown(event) {
     if (event.key === 'Escape') dispatch('close');
-    if (event.key === 'Enter') handlePasswordLogin();
+    if (isInputEnter(event)) handlePasswordLogin();
   }
 </script>
 
@@ -63,7 +70,7 @@
   class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
   transition:scale={{ duration: 200, start: 0.95, easing: quintOut }}
   on:click={handleClickOutside}
-  on:keydown={handleKeydown}
+  on:keydown={handleBackdropKeydown}
   role="button"
   tabindex="-1"
   aria-label="Close modal"
