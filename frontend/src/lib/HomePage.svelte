@@ -2,6 +2,8 @@
   import { createEventDispatcher } from 'svelte';
   import { fade } from 'svelte/transition';
   import GiftShelf from './GiftShelf.svelte';
+  import HomeFeatures from './HomeFeatures.svelte';
+  import WishlistDemo from './WishlistDemo.svelte';
   import Icon from './components/Icon.svelte';
   import { t } from './utils/i18n.js';
   import { dialogFocus, sheet } from './utils/modal.js';
@@ -9,7 +11,7 @@
   const dispatch = createEventDispatcher();
   let showInviteInfo = false;
 
-  const steps = ['collect', 'share', 'celebrate'];
+  const questions = ['account', 'secret', 'change', 'money'];
 
   function openLogin() {
     showInviteInfo = false;
@@ -31,7 +33,7 @@
 
 <svelte:window on:keydown={handleKeydown} />
 
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-12 pb-6 pt-4 sm:gap-16 sm:pt-10">
+<div class="mx-auto flex w-full max-w-5xl flex-col gap-16 pb-6 pt-4 sm:gap-24 sm:pt-10">
   <section class="grid items-center gap-8 lg:grid-cols-2 lg:gap-14">
     <div class="px-1">
       <h2
@@ -63,22 +65,52 @@
     <GiftShelf />
   </section>
 
-  <section class="px-1">
-    <h2 class="text-2xl font-bold text-graphite dark:text-dark-text">
-      {$t('users.privateHome.how.title')}
+  <section>
+    <WishlistDemo />
+  </section>
+
+  <HomeFeatures />
+
+  <section class="lg:grid lg:grid-cols-[1fr_2fr] lg:gap-14">
+    <h2 class="px-1 text-2xl font-bold text-graphite dark:text-dark-text sm:text-3xl">
+      {$t('users.privateHome.faq.title')}
     </h2>
-    <ol class="mt-5 grid gap-6 sm:grid-cols-3 sm:gap-8">
-      {#each steps as step, index (step)}
-        <li>
-          <h3 class="font-semibold text-graphite dark:text-dark-text">
-            {index + 1}. {$t(`users.privateHome.steps.${step}.title`)}
-          </h3>
-          <p class="mt-1 leading-relaxed text-black/65 dark:text-white/65">
-            {$t(`users.privateHome.steps.${step}.body`)}
+    <div
+      class="mt-5 divide-y divide-black/[0.08] rounded-2xl bg-white px-4 dark:divide-white/[0.10] dark:bg-sheet-dark sm:px-6 lg:mt-0"
+    >
+      {#each questions as question (question)}
+        <details class="group">
+          <summary
+            class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3 font-medium text-graphite dark:text-dark-text [&::-webkit-details-marker]:hidden"
+          >
+            {$t(`users.privateHome.faq.${question}.q`)}
+            <span
+              class="text-black/45 transition-transform group-open:rotate-180 dark:text-white/50"
+              ><Icon name="down" /></span
+            >
+          </summary>
+          <p class="max-w-[60ch] pb-4 leading-relaxed text-black/65 dark:text-white/65">
+            {$t(`users.privateHome.faq.${question}.a`)}
           </p>
-        </li>
+        </details>
       {/each}
-    </ol>
+    </div>
+  </section>
+
+  <section class="cover-0 finale rounded-2xl px-5 py-10 text-center text-white sm:py-14">
+    <h2 class="text-balance text-2xl font-bold sm:text-4xl">
+      {$t('users.privateHome.finale.title')}
+    </h2>
+    <p class="mx-auto mt-3 max-w-[32rem] leading-relaxed">
+      {$t('users.privateHome.finale.body')}
+    </p>
+    <button
+      type="button"
+      on:click={openInviteInfo}
+      class="mt-6 h-12 rounded-full bg-white px-6 font-semibold text-graphite transition-colors hover:bg-white/90"
+    >
+      {$t('users.privateHome.cta.invite')}
+    </button>
   </section>
 </div>
 
@@ -165,3 +197,9 @@
     </div>
   </div>
 {/if}
+
+<style>
+  .finale {
+    background: var(--cover);
+  }
+</style>

@@ -177,6 +177,69 @@ body {
   mix-blend-mode: multiply;
 }
 
+/* The cover of a wishlist: each person has paper of their own colour */
+.cover-0 {
+  --cover: #1f7a55;
+  --cover-ribbon: #f2c14e;
+  --cover-shade: #d19c25;
+}
+
+.cover-1 {
+  --cover: #c2452e;
+  --cover-ribbon: #f7e6c8;
+  --cover-shade: #dcc193;
+}
+
+.cover-2 {
+  --cover: #7a3e6d;
+  --cover-ribbon: #f7a8b8;
+  --cover-shade: #d97b90;
+}
+
+.cover-3 {
+  --cover: #2b6a8a;
+  --cover-ribbon: #f2c14e;
+  --cover-shade: #d19c25;
+}
+
+.dark .cover-0 {
+  --cover: #17503a;
+  --cover-ribbon: #d3a73f;
+  --cover-shade: #a47c20;
+}
+
+.dark .cover-1 {
+  --cover: #832f20;
+  --cover-ribbon: #dccba9;
+  --cover-shade: #b39b70;
+}
+
+.dark .cover-2 {
+  --cover: #532a4b;
+  --cover-ribbon: #d58c9b;
+  --cover-shade: #a95f70;
+}
+
+.dark .cover-3 {
+  --cover: #1f4b62;
+  --cover-ribbon: #d3a73f;
+  --cover-shade: #a47c20;
+}
+
+.on-cover.scrolled {
+  background: var(--cover);
+}
+
+.on-cover > div > button,
+.on-cover > div > .relative > button:not(.fixed) {
+  color: #fff;
+}
+
+.on-cover > div > button:hover,
+.on-cover > div > .relative > button:not(.fixed):hover {
+  background: rgb(255 255 255 / 0.15);
+}
+
 @keyframes sheet-in {
   from {
     transform: translateY(100%);

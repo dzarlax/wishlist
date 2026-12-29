@@ -77,7 +77,7 @@ export function getCurrentLocale() {
   return current;
 }
 
-const intlLocales = { ru: 'ru-RU', sr: 'sr-RS', en: 'en-US' };
+const intlLocales = { ru: 'ru-RU', sr: 'sr-Latn-RS', en: 'en-US' };
 
 /**
  * Price of a gift for the current locale. Older gifts have only text

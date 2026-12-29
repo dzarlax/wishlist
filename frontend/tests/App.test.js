@@ -347,7 +347,11 @@ describe('App', () => {
       mockMember({ gifts: [{ ...lamp, status: 'available' }] });
       const { findByLabelText, findByText } = render(App);
       await fireEvent.click(await findByLabelText(/Lamp/));
-      await fireEvent.click(await findByText('Give jointly'));
+      await fireEvent.click(await findByText('Give together'));
+      // First how it works: who buys and where the money goes
+      await findByText('You buy the gift.');
+      expect(requests).toEqual([]);
+      await fireEvent.click(await findByText('Start a joint gift'));
       expect(requests).toEqual([['POST', `${wishlist}/1/reserve`, { joint: true }]]);
     });
   });
@@ -456,7 +460,7 @@ describe('App', () => {
     locale.set('en');
     const { findByText, container } = render(App);
     await findByText('Wishlist not found');
-    expect(container.textContent).not.toContain('Get an invite');
+    expect(container.textContent).not.toContain('How to join');
   });
 
   it('marks reserved and purchased gifts as taken', async () => {
@@ -585,13 +589,13 @@ describe('App', () => {
   });
 
   it('opens invite instructions from the root invite CTA', async () => {
-    const { container, getByRole } = render(App);
+    const { container, getAllByRole } = render(App);
 
     await waitFor(() => {
-      expect(container.textContent).toContain('Get an invite');
+      expect(container.textContent).toContain('How to join');
     });
 
-    await fireEvent.click(getByRole('button', { name: /^get an invite$/i }));
+    await fireEvent.click(getAllByRole('button', { name: /^how to join$/i })[0]);
 
     await waitFor(() => {
       expect(container.textContent).toContain('How to get an invite');

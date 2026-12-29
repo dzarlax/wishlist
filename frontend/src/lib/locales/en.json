@@ -39,7 +39,8 @@
     "title": "Filters",
     "status": "Status",
     "reset": "Reset filters",
-    "nothingFound": "Nothing found"
+    "nothingFound": "Nothing found",
+    "find": "Find a gift"
   },
   "priorities": {
     "hot": "Really want",
@@ -324,7 +325,7 @@
       "subtitle": "Collect your wishes in a list and send the link to people close to you. They see what is still free, and who gives what stays a surprise.",
       "cta": {
         "login": "Log in",
-        "invite": "Get an invite"
+        "invite": "How to join"
       },
       "shelf": {
         "hint": "Tap a gift to reserve it",
@@ -341,21 +342,8 @@
         }
       },
       "how": {
-        "title": "How it works"
-      },
-      "steps": {
-        "collect": {
-          "title": "Collect your wishes",
-          "body": "Add gifts with links, prices and pictures."
-        },
-        "share": {
-          "title": "Send the link",
-          "body": "People close to you open the list without an account and choose what to give."
-        },
-        "celebrate": {
-          "title": "Wait for the day",
-          "body": "You will not get the same gift twice, and you find out who chose what on the day."
-        }
+        "title": "How it works",
+        "body": "One list, but not everyone sees the same. Switch sides and compare."
       },
       "inviteModal": {
         "title": "How to get an invite",
@@ -365,6 +353,59 @@
         "guestTitle": "I am a guest",
         "guestBody": "You do not need to register. Open the link from the wishlist owner, choose a gift, and reserve it with a secret code.",
         "close": "Got it"
+      },
+      "demo": {
+        "name": "Sasha",
+        "owner": "You see",
+        "friends": "Friends see",
+        "ownerHint": "You see that a gift is taken, but not who chose it. The surprise stays a surprise.",
+        "friendsHint": "Friends see what is still free, so you never get the same gift twice. They can share the cost of an expensive one."
+      },
+      "features": {
+        "title": "Also handy",
+        "joint": {
+          "title": "Joint gifts",
+          "body": "One person buys, the others chip in. The share is worked out for you, and the list owner does not notice.",
+          "each": "each",
+          "friend": "Friend {number}"
+        },
+        "holidays": {
+          "title": "Holidays of people close to you",
+          "body": "Members see whose holiday is coming up and can add the dates to their calendar.",
+          "names": {
+            "first": "Anna",
+            "second": "Misha",
+            "third": "Lena"
+          }
+        },
+        "link": {
+          "title": "A gift from a link",
+          "body": "Paste a link from a shop, and AI fills in the name, price and picture. The administrator turns on access to AI.",
+          "fill": "Fill in"
+        }
+      },
+      "faq": {
+        "title": "Common questions",
+        "account": {
+          "q": "Do I need an account to give a gift?",
+          "a": "No. Open the link to the list, choose a gift and make up a secret code. You need an account for your own list, joint gifts and holidays."
+        },
+        "secret": {
+          "q": "Will the list owner know who gives what?",
+          "a": "No. They only see that the gift is taken."
+        },
+        "change": {
+          "q": "Can I change my mind?",
+          "a": "Yes. Cancel the reservation with your secret code or from your account, and the gift is free again."
+        },
+        "money": {
+          "q": "Does money go through the site?",
+          "a": "No. You buy gifts yourself, and for a joint gift you send your share directly to the person who buys it."
+        }
+      },
+      "finale": {
+        "title": "Make your own list",
+        "body": "New members join by invite. The administrator gives them out, and the person who sent you a link can tell you how to reach them."
       }
     },
     "guestNote": {
@@ -478,7 +519,8 @@
     "month": "Month",
     "add": "Add date",
     "remove": "Delete: {name}",
-    "addAnother": "Add another date"
+    "addAnother": "Add another date",
+    "today": "{holiday} today!"
   },
   "joint": {
     "title": "Joint gift",
@@ -491,13 +533,22 @@
     "buys": "Buys it",
     "join": "Chip in",
     "leave": "Leave the joint gift",
-    "reserve": "Give jointly",
+    "reserve": "Give together",
     "offer": "Let others chip in",
     "stop": "Stop inviting others",
     "opened": "The gift is yours. Other members can now chip in.",
     "joinedToast": "You're in! The gift is on the \"I'm giving\" page.",
     "leftToast": "You have left the joint gift.",
     "stopped": "Nobody else can join now.",
-    "handedOver": "You have left. Another member buys the gift now."
+    "handedOver": "You have left. Another member buys the gift now.",
+    "start": "Start a joint gift",
+    "howTitle": "How a joint gift works",
+    "howBuy": "You buy the gift.",
+    "howJoin": "Other members see “Joint gift” on it and can chip in. The price is split equally.",
+    "howMoney": "They send you the money themselves, not through this site. The list owner does not see the joint gift.",
+    "hintJoin": "One member buys the gift, the others send them their share directly, not through this site. You see who buys it once you join.",
+    "hintBuyerOpen": "You buy it. Other members see “Joint gift” and can chip in. They send you their share themselves, not through this site.",
+    "hintBuyer": "You buy it. The others send you their share themselves, not through this site.",
+    "hintParticipant": "{name} buys it. Agree on the transfer directly: no money goes through this site."
   }
 }

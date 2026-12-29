@@ -35,13 +35,14 @@
   import PasswordReset from './lib/PasswordReset.svelte';
   import SecretCodeModal from './lib/SecretCodeModal.svelte';
   import SettingsModal from './lib/SettingsModal.svelte';
+  import WishlistCover from './lib/WishlistCover.svelte';
   import HomePage from './lib/HomePage.svelte';
   import Icon from './lib/components/Icon.svelte';
   import MembersPage from './lib/MembersPage.svelte';
   import GivingPage from './lib/GivingPage.svelte';
   import ToastContainer from './lib/components/ToastContainer.svelte';
   import { upcomingHolidays } from './lib/utils/holidays.js';
-  import { t, formatDayMonth, formatDaysLeft } from './lib/utils/i18n.js';
+  import { t } from './lib/utils/i18n.js';
 
   let currentTheme = 'dark';
   theme.subscribe((value) => {
@@ -107,7 +108,8 @@
   let selectedStatus = '';
   let selectedPriority = '';
   let sortBy = 'priority';
-  let showFilters = false; // phones only: collapsed so gifts are visible at once
+  let showFilters = false; // collapsed so gifts are visible at once
+  let scrolledPastCover = false;
   let showPurchased = false;
   let guestReservationIds = [];
 
@@ -372,6 +374,7 @@
     isAuthenticated && currentUser
       ? upcomingHolidays(users.filter((user) => user.slug === currentUser.slug))[0]
       : null;
+  $: coverUser = notFoundSlug || resolvingSlug || givingPage ? null : currentUser;
   $: giftedGifts = gifts.filter((gift) => gift.status === 'gifted');
 
   $: sortedGiftedGifts = [...giftedGifts].sort((a, b) => {
@@ -692,14 +695,24 @@
   }
 </script>
 
-<svelte:window on:click={handleHeaderMenuClickOutside} on:keydown={handleHeaderMenuKeydown} />
+<svelte:window
+  on:scroll={() => (scrolledPastCover = window.scrollY > 90)}
+  on:click={handleHeaderMenuClickOutside}
+  on:keydown={handleHeaderMenuKeydown}
+/>
 
-<div class="min-h-screen bg-ivory dark:bg-dark-bg transition-colors duration-300">
+<div
+  class="min-h-screen bg-ivory dark:bg-dark-bg transition-colors duration-300 {coverUser
+    ? `cover-${coverUser.id % 4}`
+    : ''}"
+>
   <ToastContainer />
 
   <!-- Header: a navigation bar that stays on top on phones -->
   <header
-    class="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 bg-ivory px-2 pt-[env(safe-area-inset-top)] dark:bg-dark-bg sm:static sm:px-7 sm:pt-7"
+    class="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 px-2 pt-[env(safe-area-inset-top)] sm:relative sm:px-7 {coverUser
+      ? `on-cover sm:pt-3 ${scrolledPastCover ? 'scrolled' : ''}`
+      : 'bg-ivory dark:bg-dark-bg sm:pt-7'}"
   >
     <div class="flex min-w-0 items-center gap-1 sm:gap-3">
       {#if currentUser || notFoundSlug || givingPage}
@@ -713,21 +726,29 @@
           >
         </button>
       {/if}
-      <h1
-        class="line-clamp-2 min-w-0 break-words text-lg font-semibold leading-tight text-graphite dark:text-dark-text sm:text-3xl {currentUser ||
-        notFoundSlug ||
-        givingPage
-          ? ''
-          : 'pl-2 sm:pl-0'}"
-      >
-        {#if currentUser}
-          {currentUser.avatar_emoji || ''} {currentUser.name}
-        {:else if givingPage}
-          {$t('giving.title')}
-        {:else}
-          Wishlist
+      {#if coverUser}
+        {#if scrolledPastCover}
+          <span class="truncate text-lg font-semibold text-white sm:hidden" aria-hidden="true"
+            >{coverUser.name}</span
+          >
         {/if}
-      </h1>
+      {:else}
+        <h1
+          class="line-clamp-2 min-w-0 break-words text-lg font-semibold leading-tight text-graphite dark:text-dark-text sm:text-3xl {currentUser ||
+          notFoundSlug ||
+          givingPage
+            ? ''
+            : 'pl-2 sm:pl-0'}"
+        >
+          {#if currentUser}
+            {currentUser.avatar_emoji || ''} {currentUser.name}
+          {:else if givingPage}
+            {$t('giving.title')}
+          {:else}
+            Wishlist
+          {/if}
+        </h1>
+      {/if}
     </div>
 
     <div class="flex shrink-0 items-center gap-1 sm:gap-2">
@@ -867,6 +888,12 @@
     </div>
   </header>
 
+  {#if coverUser}
+    {#key coverUser.id}
+      <WishlistCover user={coverUser} holiday={nextHoliday} />
+    {/key}
+  {/if}
+
   <main class="px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-2 sm:px-7 sm:pt-6">
     {#if passwordResetToken !== null}
       {#key passwordResetToken}
@@ -918,53 +945,32 @@
     {:else if !currentUser}
       <HomePage on:login={handleLogin} />
     {:else}
-      {#if !loading && (activeGifts.length > 0 || nextHoliday)}
-        <p
-          class="mb-4 flex flex-wrap gap-x-5 gap-y-1 px-4 text-black/65 dark:text-white/65 sm:mb-5 sm:px-0"
+      {#if !loading && activeGifts.length > 0}
+        <div
+          class="mb-2 mt-2 flex min-h-11 items-center justify-between gap-4 pl-4 sm:mb-4 sm:mt-0 sm:pl-0"
         >
-          {#if nextHoliday}
-            <span class="flex items-center gap-2 text-graphite dark:text-dark-text">
-              <Icon name="calendar" size={18} />
-              <span>
-                {nextHoliday.title || $t('holidays.birthday')}
-                {$formatDaysLeft(nextHoliday.days)},
-                <span class="whitespace-nowrap">{$formatDayMonth(nextHoliday.date)}</span>
-              </span>
-            </span>
-          {/if}
-          {#if activeGifts.length > 0}
-            <span class="flex items-center gap-2">
-              <Icon name="gift" size={18} />
-              {freeCount > 0
-                ? $t('app.freeGifts', { count: freeCount, total: activeGifts.length })
-                : $t('app.allTaken')}
-            </span>
-          {/if}
-        </p>
-      {/if}
-
-      {#if showTools}
-        <!-- Search and filters. On phones the filters open as a sheet. -->
-        <div class="mb-4 flex flex-col gap-2 sm:mb-6 xl:flex-row xl:items-center">
-          <div class="flex min-w-0 gap-1 xl:flex-1">
-            <input
-              type="search"
-              bind:value={searchQuery}
-              placeholder={$t('app.filterPlaceholder')}
-              aria-label={$t('app.filterPlaceholder')}
-              class="h-11 w-full min-w-0 rounded-lg bg-black/[0.06] px-4 text-sm text-graphite placeholder-black/60 dark:bg-white/[0.10] dark:text-dark-text dark:placeholder-white/60 sm:h-10"
-            />
+          <p class="text-black/65 dark:text-white/65">
+            {freeCount > 0
+              ? $t('app.freeGifts', { count: freeCount, total: activeGifts.length })
+              : $t('app.allTaken')}
+          </p>
+          {#if showTools}
             <button
               type="button"
               on:click={() => (showFilters = !showFilters)}
               aria-expanded={showFilters}
               aria-controls="gift-filters"
-              class="h-11 shrink-0 rounded-lg px-3 font-medium text-accent-600 active:bg-black/[0.08] dark:text-accent-300 sm:hidden"
+              class="h-11 shrink-0 rounded-full px-4 font-medium text-accent-600 transition-colors hover:bg-black/[0.05] active:bg-black/[0.08] dark:text-accent-300 dark:hover:bg-white/[0.08]"
             >
-              {$t('filters.title')}{activeFilterCount ? ` (${activeFilterCount})` : ''}
+              {$t('filters.find')}{activeFilterCount ? ` (${activeFilterCount})` : ''}
             </button>
-          </div>
+          {/if}
+        </div>
+      {/if}
 
+      {#if showTools}
+        <!-- Search and filters. On phones they open as a sheet. -->
+        <div class={showFilters ? 'sm:mb-6' : ''}>
           {#if showFilters}
             <button
               type="button"
@@ -978,11 +984,18 @@
             id="gift-filters"
             class="{showFilters
               ? 'bottom-sheet block'
-              : 'hidden'} bg-ivory dark:bg-sheet-dark sm:block sm:bg-transparent dark:sm:bg-transparent"
+              : 'hidden'} bg-ivory dark:bg-sheet-dark sm:bg-transparent dark:sm:bg-transparent"
           >
             <div
               class="flex flex-col gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2 sm:p-0"
             >
+              <input
+                type="search"
+                bind:value={searchQuery}
+                placeholder={$t('app.filterPlaceholder')}
+                aria-label={$t('app.filterPlaceholder')}
+                class="h-11 w-full min-w-0 rounded-lg bg-black/[0.06] px-4 text-sm text-graphite placeholder-black/60 dark:bg-white/[0.10] dark:text-dark-text dark:placeholder-white/60 sm:h-10 sm:w-72"
+              />
               <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
                 <span class="sm:sr-only">{$t('modals.add.category')}</span>
                 <select
