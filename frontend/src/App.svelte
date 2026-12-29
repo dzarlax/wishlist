@@ -5,6 +5,7 @@
   import { theme } from './lib/stores/theme.js';
   import { locale } from './lib/stores/locale.js';
   import { auth } from './lib/stores/auth.js';
+  import { addHomeBelow, goHome, startTracking, trackPage } from './lib/utils/pageHistory.js';
   import { references } from './lib/stores/references.js';
   import {
     fetchUser,
@@ -39,7 +40,8 @@
   import MembersPage from './lib/MembersPage.svelte';
   import GivingPage from './lib/GivingPage.svelte';
   import ToastContainer from './lib/components/ToastContainer.svelte';
-  import { t } from './lib/utils/i18n.js';
+  import { upcomingHolidays } from './lib/utils/holidays.js';
+  import { t, formatDayMonth, formatDaysLeft } from './lib/utils/i18n.js';
 
   let currentTheme = 'dark';
   theme.subscribe((value) => {
@@ -80,6 +82,7 @@
 
   let gifts = [];
   let loading = true;
+  let giftsOf = ''; // whose gifts are loaded
   let showAddModal = false;
   let showEditModal = false;
   let showReserveModal = false;
@@ -148,10 +151,6 @@
 
   function navigateToUser(user) {
     window.location.hash = `#/${user.slug}`;
-  }
-
-  function navigateToUserList() {
-    window.location.hash = '';
   }
 
   function upsertUser(user) {
@@ -246,8 +245,27 @@
     handleHashChange();
   }
 
+  function onPageChange() {
+    if (trackPage()) window.scrollTo(0, 0);
+  }
+
+  // Guests come by a link from a chat: their way back is the chat, not the home page.
+  function isMemberPage() {
+    const isSpecial =
+      passwordResetToken !== null || window.location.hash.startsWith('#/login-error');
+    return auth.getToken() && !isSpecial && (getSlugFromHash() || showGiving);
+  }
+
   onMount(async () => {
+    startTracking();
+    window.addEventListener('hashchange', onPageChange);
     if (window.location.hash.startsWith(resetPasswordHash)) handleHashChange();
+    // The second frame comes after the first paint.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (isMemberPage()) addHomeBelow();
+      })
+    );
     await auth.init();
     await loadReferenceData();
     handleHashChange();
@@ -256,6 +274,7 @@
 
   onDestroy(() => {
     if (typeof window !== 'undefined') {
+      window.removeEventListener('hashchange', onPageChange);
       window.removeEventListener('hashchange', handleHashChange);
     }
   });
@@ -270,6 +289,7 @@
     } else {
       users = [];
       reservations = [];
+      giftsOf = '';
     }
     loadGifts(); // whose reservations are "mine" depends on the session
   }
@@ -302,14 +322,21 @@
 
   async function loadGifts() {
     if (!currentUser) return;
-    loading = true;
+    const { slug } = currentUser;
+    // After a change the list stays on the page, and the changed gift gets wrapped in its place
+    loading = giftsOf !== slug;
     try {
-      gifts = await fetchUserGifts(currentUser.slug);
+      const list = await fetchUserGifts(slug);
+      if (currentUser?.slug !== slug) return; // another wishlist was opened meanwhile
+      gifts = list;
+      giftsOf = slug;
     } catch (error) {
+      if (currentUser?.slug !== slug) return;
       toasts.error($t('app.error'));
       console.error('Error loading gifts:', error);
+      if (giftsOf !== slug) gifts = [];
     } finally {
-      loading = false;
+      if (!currentUser || currentUser.slug === slug) loading = false;
     }
   }
 
@@ -337,6 +364,14 @@
   ).length;
 
   $: activeGifts = gifts.filter((gift) => gift.status !== 'gifted');
+  // A few gifts are seen at a glance
+  $: showTools =
+    activeGifts.length > 6 || Boolean(searchQuery || activeFilterCount) || sortBy !== 'priority';
+  $: freeCount = activeGifts.filter((gift) => gift.status === 'available').length;
+  $: nextHoliday =
+    isAuthenticated && currentUser
+      ? upcomingHolidays(users.filter((user) => user.slug === currentUser.slug))[0]
+      : null;
   $: giftedGifts = gifts.filter((gift) => gift.status === 'gifted');
 
   $: sortedGiftedGifts = [...giftedGifts].sort((a, b) => {
@@ -669,7 +704,7 @@
     <div class="flex min-w-0 items-center gap-1 sm:gap-3">
       {#if currentUser || notFoundSlug || givingPage}
         <button
-          on:click={navigateToUserList}
+          on:click={goHome}
           class="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full text-sm font-medium text-accent-600 transition-colors hover:bg-black/[0.05] active:bg-black/[0.08] dark:text-accent-300 dark:hover:bg-white/[0.08] sm:-ml-2 sm:pl-2 sm:pr-4"
         >
           <Icon name="back" size={24} />
@@ -848,7 +883,7 @@
           {$t('users.notFoundDescription')}
         </p>
         <button
-          on:click={navigateToUserList}
+          on:click={goHome}
           class="mt-5 h-10 rounded-full bg-black/5 px-4 text-sm font-medium text-graphite transition-all hover:bg-black/10 dark:bg-white/5 dark:text-dark-text dark:hover:bg-white/10"
         >
           {$t(isAuthenticated ? 'users.backToUsers' : 'users.backToHome')}
@@ -883,111 +918,138 @@
     {:else if !currentUser}
       <HomePage on:login={handleLogin} />
     {:else}
-      <!-- Search and filters. On phones the filters open as a sheet. -->
-      <div class="mb-4 flex flex-col gap-2 sm:mb-6 xl:flex-row xl:items-center">
-        <div class="flex min-w-0 gap-1 xl:flex-1">
-          <input
-            type="search"
-            bind:value={searchQuery}
-            placeholder={$t('app.filterPlaceholder')}
-            aria-label={$t('app.filterPlaceholder')}
-            class="h-11 w-full min-w-0 rounded-lg bg-black/[0.06] px-4 text-sm text-graphite placeholder-black/60 dark:bg-white/[0.10] dark:text-dark-text dark:placeholder-white/60 sm:h-10"
-          />
-          <button
-            type="button"
-            on:click={() => (showFilters = !showFilters)}
-            aria-expanded={showFilters}
-            aria-controls="gift-filters"
-            class="h-11 shrink-0 rounded-lg px-3 font-medium text-accent-600 active:bg-black/[0.08] dark:text-accent-300 sm:hidden"
-          >
-            {$t('filters.title')}{activeFilterCount ? ` (${activeFilterCount})` : ''}
-          </button>
-        </div>
-
-        {#if showFilters}
-          <button
-            type="button"
-            class="fixed inset-0 z-40 bg-black/40 sm:hidden"
-            aria-label={$t('actions.close')}
-            tabindex="-1"
-            on:click={() => (showFilters = false)}
-          ></button>
-        {/if}
-        <div
-          id="gift-filters"
-          class="{showFilters
-            ? 'bottom-sheet block'
-            : 'hidden'} bg-ivory dark:bg-sheet-dark sm:block sm:bg-transparent dark:sm:bg-transparent"
+      {#if !loading && (activeGifts.length > 0 || nextHoliday)}
+        <p
+          class="mb-4 flex flex-wrap gap-x-5 gap-y-1 px-4 text-black/65 dark:text-white/65 sm:mb-5 sm:px-0"
         >
-          <div
-            class="flex flex-col gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2 sm:p-0"
-          >
-            <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
-              <span class="sm:sr-only">{$t('modals.add.category')}</span>
-              <select
-                bind:value={selectedCategory}
-                class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
-              >
-                <option value="">{$t('filters.allCategories')}</option>
-                {#each categoriesList as cat (cat.code)}
-                  <option value={cat.code}>{cat.name}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
-              <span class="sm:sr-only">{$t('filters.status')}</span>
-              <select
-                bind:value={selectedStatus}
-                class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
-              >
-                <option value="">{$t('filters.allStatuses')}</option>
-                <option value="available">{$t('status.available')}</option>
-                <option value="reserved">{$t('status.reserved')}</option>
-                <option value="purchased">{$t('status.purchased')}</option>
-              </select>
-            </label>
-            <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
-              <span class="sm:sr-only">{$t('modals.add.priority')}</span>
-              <select
-                bind:value={selectedPriority}
-                class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
-              >
-                <option value="">{$t('filters.allPriorities')}</option>
-                {#each prioritiesList as prio (prio.code)}
-                  <option value={prio.code}>{prio.name}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
-              <span class="sm:sr-only">{$t('filters.sortBy')}</span>
-              <select
-                bind:value={sortBy}
-                class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
-              >
-                <option value="priority">{$t('filters.sortByPriority')}</option>
-                <option value="name">{$t('filters.sortByName')}</option>
-                <option value="price">{$t('filters.sortByPrice')}</option>
-                <option value="created_at">{$t('filters.sortByDate')}</option>
-              </select>
-            </label>
-            {#if searchQuery || selectedCategory || selectedStatus || selectedPriority || sortBy !== 'priority'}
-              <button
-                on:click={clearFilters}
-                class="h-11 rounded-lg px-3 font-medium text-accent-600 hover:bg-black/[0.05] dark:text-accent-300 dark:hover:bg-white/[0.08] sm:h-10 sm:text-sm"
-              >
-                {$t('filters.reset')}
-              </button>
-            {/if}
+          {#if nextHoliday}
+            <span class="flex items-center gap-2 text-graphite dark:text-dark-text">
+              <Icon name="calendar" size={18} />
+              <span>
+                {nextHoliday.title || $t('holidays.birthday')}
+                {$formatDaysLeft(nextHoliday.days)},
+                <span class="whitespace-nowrap">{$formatDayMonth(nextHoliday.date)}</span>
+              </span>
+            </span>
+          {/if}
+          {#if activeGifts.length > 0}
+            <span class="flex items-center gap-2">
+              <Icon name="gift" size={18} />
+              {freeCount > 0
+                ? $t('app.freeGifts', { count: freeCount, total: activeGifts.length })
+                : $t('app.allTaken')}
+            </span>
+          {/if}
+        </p>
+      {/if}
+
+      {#if showTools}
+        <!-- Search and filters. On phones the filters open as a sheet. -->
+        <div class="mb-4 flex flex-col gap-2 sm:mb-6 xl:flex-row xl:items-center">
+          <div class="flex min-w-0 gap-1 xl:flex-1">
+            <input
+              type="search"
+              bind:value={searchQuery}
+              placeholder={$t('app.filterPlaceholder')}
+              aria-label={$t('app.filterPlaceholder')}
+              class="h-11 w-full min-w-0 rounded-lg bg-black/[0.06] px-4 text-sm text-graphite placeholder-black/60 dark:bg-white/[0.10] dark:text-dark-text dark:placeholder-white/60 sm:h-10"
+            />
             <button
               type="button"
-              on:click={() => (showFilters = false)}
-              class="h-12 rounded-full bg-accent-600 font-semibold text-white dark:bg-accent-500 sm:hidden"
+              on:click={() => (showFilters = !showFilters)}
+              aria-expanded={showFilters}
+              aria-controls="gift-filters"
+              class="h-11 shrink-0 rounded-lg px-3 font-medium text-accent-600 active:bg-black/[0.08] dark:text-accent-300 sm:hidden"
             >
-              {$t('actions.done')}
+              {$t('filters.title')}{activeFilterCount ? ` (${activeFilterCount})` : ''}
             </button>
           </div>
+
+          {#if showFilters}
+            <button
+              type="button"
+              class="fixed inset-0 z-40 bg-black/40 sm:hidden"
+              aria-label={$t('actions.close')}
+              tabindex="-1"
+              on:click={() => (showFilters = false)}
+            ></button>
+          {/if}
+          <div
+            id="gift-filters"
+            class="{showFilters
+              ? 'bottom-sheet block'
+              : 'hidden'} bg-ivory dark:bg-sheet-dark sm:block sm:bg-transparent dark:sm:bg-transparent"
+          >
+            <div
+              class="flex flex-col gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2 sm:p-0"
+            >
+              <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
+                <span class="sm:sr-only">{$t('modals.add.category')}</span>
+                <select
+                  bind:value={selectedCategory}
+                  class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
+                >
+                  <option value="">{$t('filters.allCategories')}</option>
+                  {#each categoriesList as cat (cat.code)}
+                    <option value={cat.code}>{cat.name}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
+                <span class="sm:sr-only">{$t('filters.status')}</span>
+                <select
+                  bind:value={selectedStatus}
+                  class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
+                >
+                  <option value="">{$t('filters.allStatuses')}</option>
+                  <option value="available">{$t('status.available')}</option>
+                  <option value="reserved">{$t('status.reserved')}</option>
+                  <option value="purchased">{$t('status.purchased')}</option>
+                </select>
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
+                <span class="sm:sr-only">{$t('modals.add.priority')}</span>
+                <select
+                  bind:value={selectedPriority}
+                  class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
+                >
+                  <option value="">{$t('filters.allPriorities')}</option>
+                  {#each prioritiesList as prio (prio.code)}
+                    <option value={prio.code}>{prio.name}</option>
+                  {/each}
+                </select>
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
+                <span class="sm:sr-only">{$t('filters.sortBy')}</span>
+                <select
+                  bind:value={sortBy}
+                  class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
+                >
+                  <option value="priority">{$t('filters.sortByPriority')}</option>
+                  <option value="name">{$t('filters.sortByName')}</option>
+                  <option value="price">{$t('filters.sortByPrice')}</option>
+                  <option value="created_at">{$t('filters.sortByDate')}</option>
+                </select>
+              </label>
+              {#if searchQuery || selectedCategory || selectedStatus || selectedPriority || sortBy !== 'priority'}
+                <button
+                  on:click={clearFilters}
+                  class="h-11 rounded-lg px-3 font-medium text-accent-600 hover:bg-black/[0.05] dark:text-accent-300 dark:hover:bg-white/[0.08] sm:h-10 sm:text-sm"
+                >
+                  {$t('filters.reset')}
+                </button>
+              {/if}
+              <button
+                type="button"
+                on:click={() => (showFilters = false)}
+                class="h-12 rounded-full bg-accent-600 font-semibold text-white dark:bg-accent-500 sm:hidden"
+              >
+                {$t('actions.done')}
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      {/if}
 
       {#if filteredGifts.length !== activeGifts.length}
         <p class="mb-3 px-4 text-sm text-black/60 dark:text-white/60 sm:px-0">
@@ -1027,7 +1089,7 @@
         <div
           class="gift-list grid grid-flow-row-dense grid-cols-1 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4 2xl:grid-cols-5"
         >
-          {#each sortedGifts as gift (gift.id + gift.status)}
+          {#each sortedGifts as gift (gift.id)}
             {@const cardSpan = getCardSpan(gift)}
             <div class={cardSpan.colSpan}>
               <GiftCard
