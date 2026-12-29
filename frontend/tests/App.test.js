@@ -494,6 +494,35 @@ describe('App', () => {
     expect(isWrapped('Gift reserved')).toBe(true);
   });
 
+  it('ignores a failed request for a wishlist that is not open any more', async () => {
+    locale.set('en');
+    mockApi();
+    const other = { id: 2, slug: 'user-a', name: 'User A', avatar_emoji: '🌸' };
+    const lamp = { id: 1, name: 'Lamp', status: 'available', created_at: '2026-01-01' };
+    const answer = global.fetch.getMockImplementation();
+    const failures = [];
+    global.fetch = vi.fn(async (url, options) => {
+      if (url === '/api/users/alexey/gifts')
+        return new Promise((_, reject) => failures.push(() => reject(new Error('Offline'))));
+      if (url === '/api/users/user-a') return jsonResponse(other);
+      if (url === '/api/users/user-a/gifts') return jsonResponse([lamp]);
+      return answer(url, options);
+    });
+
+    window.location.hash = '#/alexey';
+    const { findByText, queryByText, queryByRole } = render(App);
+    await waitFor(() => expect(failures.length).toBeGreaterThan(0));
+    window.location.hash = '#/user-a';
+    await findByText('Lamp');
+    // A reload that is still on its way would bring the gifts back and hide the failure
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    failures.forEach((fail) => fail());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(queryByText('Lamp')).toBeTruthy();
+    expect(queryByRole('alert')).toBeNull();
+  });
+
   it('offers to reset filters when nothing matches', async () => {
     window.location.hash = '#/alexey';
     locale.set('en');

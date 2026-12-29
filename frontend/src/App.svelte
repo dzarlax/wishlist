@@ -331,6 +331,7 @@
       gifts = list;
       giftsOf = slug;
     } catch (error) {
+      if (currentUser?.slug !== slug) return;
       toasts.error($t('app.error'));
       console.error('Error loading gifts:', error);
       if (giftsOf !== slug) gifts = [];
