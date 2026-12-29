@@ -283,7 +283,8 @@
       "used": "Iskorišćena",
       "expired": "Istekla",
       "revoked": "Opozvana"
-    }
+    },
+    "invitedBy": "Poziv od: {name}"
   },
   "language": {
     "switch": "Пребаци на српски",
@@ -348,9 +349,9 @@
       },
       "inviteModal": {
         "title": "Kako dobiti pozivnicu",
-        "body": "Nova lista želja može da se napravi samo uz pozivnicu administratora.",
+        "body": "Nova lista želja može da se napravi uz pozivnicu bilo kog člana.",
         "ownerTitle": "Želim svoju listu želja",
-        "ownerBody": "Zatražite od administratora da napravi pozivnicu. Link iz pozivnice vam omogućava da kreirate nalog i skupite želje u jednu listu.",
+        "ownerBody": "Zatražite pozivnicu od nekoga ko ovde već ima listu želja, na primer od osobe koja vam je poslala link. Uz pozivnicu pravite nalog i skupljate želje u jednu listu.",
         "guestTitle": "Ja sam gost",
         "guestBody": "Registracija nije potrebna. Otvorite link koji je poslao vlasnik liste, izaberite poklon i rezervišite ga tajnim kodom.",
         "close": "Razumem"
@@ -406,7 +407,7 @@
       },
       "finale": {
         "title": "Napravite svoju listu",
-        "body": "Novi članovi dolaze uz pozivnicu. Daje je administrator, a osoba koja vam je poslala link može da kaže kako da ga kontaktirate."
+        "body": "Novi članovi dolaze uz pozivnicu. Zatražite je od osobe koja vam je poslala link svoje liste."
       }
     },
     "guestNote": {
@@ -482,7 +483,8 @@
     "SESSION_EXPIRED": "Sesija je istekla. Prijavite se ponovo.",
     "NETWORK": "Nema veze sa serverom.",
     "JOINT_CLOSED": "Ovom poklonu više nije moguće pridružiti se.",
-    "TOO_MANY_HOLIDAYS": "Možete dodati najviše 20 datuma."
+    "TOO_MANY_HOLIDAYS": "Možete dodati najviše 20 datuma.",
+    "TOO_MANY_INVITES": "Već imate 5 važećih pozivnica. Opozovite jednu ili sačekajte da bude iskorišćena."
   },
   "giving": {
     "title": "Poklanjam",
@@ -551,5 +553,17 @@
     "hintBuyerOpen": "Kupujete vi. Drugi članovi vide da je poklon zajednički i mogu da se priključe. Svoj deo vam šalju sami, ne preko sajta.",
     "hintBuyer": "Kupujete vi. Ostali vam svoj deo šalju sami, ne preko sajta.",
     "hintParticipant": "Kupuje {name}. Dogovorite se direktno o uplati: novac ne ide preko sajta."
+  },
+  "inviteFriend": {
+    "title": "Pozovi prijatelja",
+    "body": "Preko linka prijatelj pravi svoju listu želja i vidi sve članove i njihove praznike. Link važi jednom i 7 dana.",
+    "name": "Ime prijatelja",
+    "create": "Napravi link",
+    "ready": "Link je spreman. Pošaljite ga sada: kasnije ga nećete moći videti.",
+    "share": "Podeli",
+    "another": "Pozovi još nekoga",
+    "mine": "Vaše pozivnice",
+    "full": "Trenutno ne možete napraviti više pozivnica: važi {count} od {count}.",
+    "shareText": "Pridruži mi se na Wishlist-u: napravi listu poklona koji bi te obradovali."
   }
 }

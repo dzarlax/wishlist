@@ -596,6 +596,50 @@ for (const dialect of ['sqlite', 'postgres']) {
     assert.equal((await app.request('GET', '/api/users', { token })).data.length, 3);
     assert.ok(await app.login(results.find(result => result.status === 201).data.user.slug, 'new-password'));
   });
+
+  test(`[${dialect}] members invite friends, five at a time and without access flags`, options, async t => {
+    const app = await createApp(t, dialect);
+    const [owner, guest] = [await app.login('owner', 'owner-password'), await app.login('guest', 'guest-password')];
+    const invite = (body = {}, token = guest) => app.request('POST', '/api/my/invites', { body, token });
+    const mine = async token => (await app.request('GET', '/api/my/invites', { token })).data;
+    const revoke = (id, token) => app.request('POST', `/api/my/invites/${id}/revoke`, { body: {}, token });
+
+    assert.equal((await app.request('GET', '/api/my/invites')).status, 401);
+    assert.equal((await app.request('POST', '/api/my/invites', { body: {} })).status, 401);
+    assert.equal((await app.request('POST', '/api/admin/invites', { body: {}, token: guest })).status, 403);
+    assert.equal((await invite({ name_hint: 'x'.repeat(101) })).status, 400);
+
+    // Requests at the same time cannot pass the limit
+    const results = await Promise.all(Array.from({ length: 8 }, (_, i) => invite({ name_hint: `Friend ${i}`, can_use_ai: true, email: 'friend@example.test' })));
+    assert.deepEqual(results.map(result => result.status).sort(), [201, 201, 201, 201, 201, 409, 409, 409]);
+    assert.equal(results.find(result => result.status === 409).data.code, 'TOO_MANY_INVITES');
+    const [first, second] = results.filter(result => result.status === 201).map(result => result.data);
+
+    const list = await mine(guest);
+    assert.equal(list.max_active, 5);
+    assert.equal(list.invites.length, 5);
+    assert.deepEqual(Object.keys(list.invites[0]).sort(), ['expires_at', 'id', 'name_hint', 'status', 'used_by_name']);
+    assert.deepEqual((await mine(owner)).invites, [], 'members see only their own');
+
+    // Access flags and an email in the request are ignored
+    const accepted = await app.request('POST', `/api/invites/${first.invite_url.split('/invite/')[1]}/accept`, {
+      body: { slug: 'friend', name: 'Friend', password: 'friend-password' }
+    });
+    assert.equal(accepted.status, 201);
+    assert.deepEqual([accepted.data.user.is_admin, accepted.data.user.can_use_ai, accepted.data.user.email], [false, false, null]);
+    assert.equal((await mine(guest)).invites.find(({ id }) => id === first.id).used_by_name, 'Friend');
+    assert.equal((await invite()).status, 201, 'a used invite frees a place');
+
+    assert.equal((await revoke(second.id, owner)).status, 404, 'only the one who invited, even for an admin');
+    assert.equal((await revoke('abc', guest)).status, 400);
+    assert.equal((await revoke(first.id, guest)).status, 400, 'a used invite cannot be revoked');
+    assert.equal((await revoke(second.id, guest)).data.status, 'revoked');
+    assert.equal((await app.request('GET', `/api/invites/${second.invite_url.split('/invite/')[1]}`)).status, 410);
+    assert.equal((await invite()).status, 201);
+
+    const seenByAdmin = (await app.request('GET', '/api/admin/invites', { token: owner })).data.find(({ id }) => id === first.id);
+    assert.deepEqual([seenByAdmin.created_by_name, seenByAdmin.used_by_name], ['Guest', 'Friend']);
+  });
 }
 
 test('SQLite data migrates to PostgreSQL with access flags, prices and invites', {

@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 
 const INVITE_TTL_DAYS = 7;
+/** Links of one member that work at the same time. */
+const MAX_ACTIVE_PER_MEMBER = 5;
 
 class InviteModel {
   constructor(db) {
@@ -86,6 +88,40 @@ class InviteModel {
     return { token, invite: this.sanitizeInvite(invite) };
   }
 
+  /** An invite from a member, never with AI access. Returns null when they have too many active ones. */
+  async createByMember(userId, nameHint) {
+    return this.db.transaction(async tx => {
+      const invites = new InviteModel(tx);
+      // Locks the member's row, so that two requests at once cannot pass the limit
+      await tx.run('UPDATE users SET token_version = token_version WHERE id = ?', [userId]);
+      const active = (await invites.findByCreator(userId)).filter(invite => invite.status === 'active');
+      if (active.length >= MAX_ACTIVE_PER_MEMBER) return null;
+      return invites.create({ created_by_user_id: userId, name_hint: nameHint });
+    });
+  }
+
+  /** What the member who invites may see: no email of the new user. */
+  async findByCreator(userId) {
+    const rows = await this.db.getAll(
+      `SELECT i.*, used_by.name AS used_by_name
+       FROM invites i LEFT JOIN users used_by ON used_by.id = i.used_by_user_id
+       WHERE i.created_by_user_id = ?
+       ORDER BY i.created_at DESC, i.id DESC`,
+      [userId]
+    );
+    return rows.map(row => this.presentToCreator(row));
+  }
+
+  presentToCreator(invite) {
+    return {
+      id: invite.id,
+      name_hint: invite.name_hint,
+      status: this.getStatus(invite),
+      expires_at: invite.expires_at,
+      used_by_name: invite.used_by_name || null
+    };
+  }
+
   async findById(id) {
     return this.db.getOne('SELECT * FROM invites WHERE id = ?', [id]);
   }
@@ -127,5 +163,6 @@ class InviteModel {
 }
 
 InviteModel.INVITE_TTL_DAYS = INVITE_TTL_DAYS;
+InviteModel.MAX_ACTIVE_PER_MEMBER = MAX_ACTIVE_PER_MEMBER;
 
 module.exports = InviteModel;

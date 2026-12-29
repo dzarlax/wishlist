@@ -283,7 +283,8 @@
       "used": "Used",
       "expired": "Expired",
       "revoked": "Revoked"
-    }
+    },
+    "invitedBy": "Invited by: {name}"
   },
   "language": {
     "switch": "Переключить на русский",
@@ -347,9 +348,9 @@
       },
       "inviteModal": {
         "title": "How to get an invite",
-        "body": "A new wishlist can only be created with an invite from the administrator.",
+        "body": "A new wishlist can be created with an invite from any member.",
         "ownerTitle": "I want my own wishlist",
-        "ownerBody": "Ask the administrator to create an invite. The invite link lets you create an account and collect your wishes in one list.",
+        "ownerBody": "Ask someone who already has a wishlist here, for example the person who sent you a link. With the invite you create an account and collect your wishes in one list.",
         "guestTitle": "I am a guest",
         "guestBody": "You do not need to register. Open the link from the wishlist owner, choose a gift, and reserve it with a secret code.",
         "close": "Got it"
@@ -405,7 +406,7 @@
       },
       "finale": {
         "title": "Make your own list",
-        "body": "New members join by invite. The administrator gives them out, and the person who sent you a link can tell you how to reach them."
+        "body": "New members join by invite. Ask the person who sent you a link to their wishlist."
       }
     },
     "guestNote": {
@@ -481,7 +482,8 @@
     "SESSION_EXPIRED": "Your session has expired. Please log in again.",
     "NETWORK": "Could not reach the server.",
     "JOINT_CLOSED": "Nobody can join this gift any more.",
-    "TOO_MANY_HOLIDAYS": "You can add up to 20 dates."
+    "TOO_MANY_HOLIDAYS": "You can add up to 20 dates.",
+    "TOO_MANY_INVITES": "You already have 5 active invites. Revoke one or wait until it is used."
   },
   "giving": {
     "title": "I'm giving",
@@ -550,5 +552,17 @@
     "hintBuyerOpen": "You buy it. Other members see “Joint gift” and can chip in. They send you their share themselves, not through this site.",
     "hintBuyer": "You buy it. The others send you their share themselves, not through this site.",
     "hintParticipant": "{name} buys it. Agree on the transfer directly: no money goes through this site."
+  },
+  "inviteFriend": {
+    "title": "Invite a friend",
+    "body": "With the link your friend creates a wishlist and sees all members and their holidays. It works once and for 7 days.",
+    "name": "Friend's name",
+    "create": "Create a link",
+    "ready": "The link is ready. Send it now: you cannot see it again later.",
+    "share": "Share",
+    "another": "Invite someone else",
+    "mine": "Your invites",
+    "full": "You cannot create more invites now: {count} of {count} are active.",
+    "shareText": "Join me on Wishlist: make a list of gifts you would be happy to get."
   }
 }

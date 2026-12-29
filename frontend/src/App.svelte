@@ -34,6 +34,7 @@
   import InviteRegistration from './lib/InviteRegistration.svelte';
   import PasswordReset from './lib/PasswordReset.svelte';
   import SecretCodeModal from './lib/SecretCodeModal.svelte';
+  import InviteFriendModal from './lib/InviteFriendModal.svelte';
   import SettingsModal from './lib/SettingsModal.svelte';
   import WishlistCover from './lib/WishlistCover.svelte';
   import HomePage from './lib/HomePage.svelte';
@@ -108,6 +109,7 @@
   let selectedStatus = '';
   let selectedPriority = '';
   let sortBy = 'priority';
+  let showInviteModal = false;
   let showFilters = false; // collapsed so gifts are visible at once
   let scrolledPastCover = false;
   let showPurchased = false;
@@ -826,6 +828,17 @@
               <button
                 on:click={() => {
                   closeHeaderMenu();
+                  showInviteModal = true;
+                }}
+                class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-graphite transition-colors hover:bg-black/[0.04] active:bg-black/[0.08] dark:text-dark-text dark:hover:bg-white/[0.06] sm:min-h-11 sm:text-sm"
+                role="menuitem"
+              >
+                <Icon name="people" />
+                {$t('inviteFriend.title')}
+              </button>
+              <button
+                on:click={() => {
+                  closeHeaderMenu();
                   showSettingsModal = true;
                 }}
                 class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-graphite transition-colors hover:bg-black/[0.04] active:bg-black/[0.08] dark:text-dark-text dark:hover:bg-white/[0.06] sm:min-h-11 sm:text-sm"
@@ -1190,6 +1203,10 @@
         currentUser = { ...currentUser, name: authUser.name, avatar_emoji: authUser.avatar_emoji };
     }}
   />
+{/if}
+
+{#if showInviteModal && isAuthenticated}
+  <InviteFriendModal on:close={() => (showInviteModal = false)} />
 {/if}
 
 {#if showLoginModal}

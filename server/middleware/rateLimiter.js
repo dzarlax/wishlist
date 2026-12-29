@@ -51,6 +51,16 @@ const passwordChangeLimiter = rateLimit({
   ...perClient,
 });
 
+// The limit of active invites does not count revoked ones, so creating them needs its own.
+const inviteLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  message: RATE_LIMITED,
+  standardHeaders: true,
+  legacyHeaders: false,
+  ...perClient,
+});
+
 // Every SSO start keeps server-side state, so one client must not fill it.
 const ssoStartLimiter = rateLimit({
   windowMs: 5 * 60 * 1000,
@@ -66,5 +76,6 @@ module.exports = {
   reservationLimiter,
   passwordResetLimiter,
   passwordChangeLimiter,
+  inviteLimiter,
   ssoStartLimiter,
 };

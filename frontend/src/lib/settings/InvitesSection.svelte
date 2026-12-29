@@ -98,7 +98,10 @@
               <span class="block {hint}">
                 {$t(`admin.inviteStatus.${invite.status}`, {
                   date: $formatDate(invite.expires_at),
-                })}
+                })}{invite.used_by_name ? `: ${invite.used_by_name}` : ''}
+              </span>
+              <span class="block {hint}">
+                {$t('admin.invitedBy', { name: invite.created_by_name })}
               </span>
             </span>
             {#if invite.status === 'active'}
