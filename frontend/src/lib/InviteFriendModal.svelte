@@ -27,6 +27,7 @@
   let maxActive = Infinity;
   let name = '';
   let link = '';
+  let linkId = null;
   let busy = false;
 
   $: activeCount = invites.filter((invite) => invite.status === 'active').length;
@@ -51,6 +52,7 @@
     try {
       const invite = await createMyInvite({ name_hint: name.trim() || null });
       link = invite.invite_url;
+      linkId = invite.id;
       name = '';
     } catch (error) {
       toasts.error(error.message);
@@ -63,7 +65,8 @@
     busy = true;
     try {
       await revokeMyInvite(id);
-      link = '';
+      // The link of another invite stays: it cannot be shown again
+      if (id === linkId) link = '';
       toasts.success($t('admin.inviteRevoked'));
     } catch (error) {
       toasts.error(error.message);

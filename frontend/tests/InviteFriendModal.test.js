@@ -19,8 +19,9 @@ describe('inviting a friend', () => {
       if (method !== 'POST') return respond({ invites, max_active: 2 });
       requests.push([url, JSON.parse(body)]);
       if (url.endsWith('/revoke')) {
-        invites = invites.map((invite) => ({ ...invite, status: 'revoked' }));
-        return respond(invites[0]);
+        const id = Number(url.split('/').at(-2));
+        invites = invites.map((i) => (i.id === id ? { ...i, status: 'revoked' } : i));
+        return respond(invites.find((i) => i.id === id));
       }
       const invite = {
         id: invites.length + 1,
@@ -55,6 +56,21 @@ describe('inviting a friend', () => {
     await findByRole('button', { name: 'Create a link' });
     expect(requests.at(-1)[0]).toBe('/api/my/invites/1/revoke');
     await waitFor(() => expect(queryByText('Kim')).toBeNull());
+  });
+
+  it('keeps the new link when another invite is revoked', async () => {
+    invites = [
+      { id: 1, name_hint: 'Old', status: 'active', expires_at: '2030-01-05', used_by_name: null },
+    ];
+    const { findByLabelText, findByRole, findByText, queryByText } = render(InviteFriendModal);
+    await findByText('Old');
+    await fireEvent.click(await findByRole('button', { name: 'Create a link' }));
+    await findByLabelText(/The link is ready/);
+    const row = (await findByText('Old')).closest('li');
+    await waitFor(() => expect(row.querySelector('button').disabled).toBe(false));
+    await fireEvent.click(row.querySelector('button'));
+    await waitFor(() => expect(queryByText('Old')).toBeNull());
+    expect((await findByLabelText(/The link is ready/)).value).toBe(link);
   });
 
   it('offers no new link when the limit is reached', async () => {
