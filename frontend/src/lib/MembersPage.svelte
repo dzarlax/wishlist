@@ -6,6 +6,8 @@
   export let currentUserId;
   export let loading = false;
 
+  let brokenImages = {};
+
   $: me = users.find((user) => user.id === currentUserId);
   $: others = users
     .filter((user) => user.id !== currentUserId)
@@ -13,10 +15,11 @@
   $: members = me ? [me, ...others] : others;
 </script>
 
-<section class="w-full max-w-2xl pb-10" aria-labelledby="members-title">
+<!-- Rows of one list on phones, tiles with gift pictures from sm up. -->
+<section class="pb-10" aria-labelledby="members-title">
   <h2
     id="members-title"
-    class="px-4 text-xl font-semibold text-graphite dark:text-dark-text sm:px-0"
+    class="px-4 text-xl font-semibold text-graphite dark:text-dark-text sm:sr-only"
   >
     {$t('users.title')}
   </h2>
@@ -24,30 +27,61 @@
   {#if loading}
     <p class="mt-3 px-4 text-sm text-black/60 dark:text-white/60 sm:px-0">{$t('app.loading')}</p>
   {:else}
-    <ul class="mt-3 overflow-hidden rounded-xl bg-white dark:bg-sheet-dark">
+    <ul
+      class="mt-3 overflow-hidden rounded-xl bg-white dark:bg-sheet-dark sm:mt-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:rounded-none sm:bg-transparent dark:sm:bg-transparent 2xl:grid-cols-4"
+    >
       {#each members as user (user.id)}
+        {@const images = (user.preview_images || [])
+          .filter((url) => !brokenImages[url])
+          .slice(0, 3)}
         <li
-          class="border-b border-black/[0.08] last:border-b-0 dark:border-white/[0.10]"
-          style="margin-left: 4.5rem"
+          class="ml-[4.5rem] border-b border-black/[0.08] last:border-b-0 dark:border-white/[0.10] sm:ml-0 sm:border-b-0"
         >
           <a
             href={`#/${user.slug}`}
-            class="flex min-h-16 items-center gap-4 py-2.5 pl-4 pr-4 text-graphite transition-colors hover:bg-black/[0.03] active:bg-black/[0.06] dark:text-dark-text dark:hover:bg-white/[0.04] dark:active:bg-white/[0.08]"
-            style="margin-left: -4.5rem"
+            class="-ml-[4.5rem] flex min-h-16 items-center gap-4 px-4 py-2.5 text-graphite transition-colors hover:bg-black/[0.03] active:bg-black/[0.06] dark:text-dark-text dark:hover:bg-white/[0.04] dark:active:bg-white/[0.08] sm:ml-0 sm:h-full sm:flex-wrap sm:gap-y-0 sm:overflow-hidden sm:rounded-2xl sm:bg-white sm:p-0 sm:hover:bg-white dark:sm:bg-sheet-dark dark:sm:hover:bg-[#242426]"
           >
             <span
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-xl dark:bg-white/[0.10]"
+              class="hidden h-44 w-full gap-px bg-black/[0.06] dark:bg-white/[0.10] sm:flex lg:h-56"
+              aria-hidden="true"
+            >
+              {#each images as url (url)}
+                <span class="gift-picture min-w-0 flex-1 p-3">
+                  <img
+                    src={url}
+                    alt=""
+                    loading="lazy"
+                    on:error={() => (brokenImages = { ...brokenImages, [url]: true })}
+                    class="h-full w-full object-contain"
+                  />
+                </span>
+              {:else}
+                <span
+                  class="flex flex-1 items-center justify-center text-black/30 dark:text-white/40"
+                >
+                  <Icon name="gift" size={40} />
+                </span>
+              {/each}
+            </span>
+            <span
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-xl dark:bg-white/[0.10] sm:my-5 sm:ml-5 sm:h-12 sm:w-12 sm:text-2xl"
               aria-hidden="true">{user.avatar_emoji || '🎁'}</span
             >
-            <span class="min-w-0 flex-1">
-              <span class="block break-words">{user.name}</span>
-              {#if user.id === currentUserId}
-                <span class="block text-sm text-black/60 dark:text-white/60"
-                  >{$t('users.myWishlist')}</span
-                >
-              {/if}
+            <span class="min-w-0 flex-1 sm:py-5">
+              <span class="block break-words sm:text-lg sm:font-semibold">{user.name}</span>
+              <span class="block text-sm text-black/60 dark:text-white/60">
+                {#if user.id === currentUserId}
+                  {$t('users.myWishlist')}
+                {:else if user.available_count > 0}
+                  {$t('users.availableGifts', { count: user.available_count })}
+                {:else}
+                  {$t('users.noAvailableGifts')}
+                {/if}
+              </span>
             </span>
-            <span class="text-black/30 dark:text-white/30"><Icon name="forward" size={18} /></span>
+            <span class="text-black/30 dark:text-white/30 sm:mr-5"
+              ><Icon name="forward" size={18} /></span
+            >
           </a>
         </li>
       {/each}

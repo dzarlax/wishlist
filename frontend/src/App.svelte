@@ -206,6 +206,8 @@
       const user = [...users, currentUser].find((u) => u?.slug === slug);
       if (user) return openWishlist(user);
       resolveUnknownSlug(slug);
+    } else if (isAuthenticated && users.length > 0) {
+      loadUsers(); // gifts may have changed since the list was loaded
     }
     currentUser = null;
     guestReservationIds = [];
@@ -244,13 +246,12 @@
   }
 
   async function loadUsers() {
-    usersLoading = true;
+    usersLoading = users.length === 0; // a refresh keeps the shown list
     try {
       const list = await fetchUsers();
       if (isAuthenticated) users = list;
     } catch (error) {
       console.error('Error loading users:', error);
-      users = [];
     } finally {
       usersLoading = false;
     }
@@ -902,7 +903,7 @@
         </div>
       {:else}
         <div
-          class="gift-list grid grid-cols-1 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4 2xl:grid-cols-5"
+          class="gift-list grid grid-flow-row-dense grid-cols-1 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4 2xl:grid-cols-5"
         >
           {#each sortedGifts as gift (gift.id + gift.status)}
             {@const cardSpan = getCardSpan(gift)}

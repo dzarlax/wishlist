@@ -325,10 +325,10 @@ Update user access flags. Requires admin access.
 ```
 
 ### GET /api/users
-Get all wishlist owners: `id`, `slug`, `name`, `avatar_emoji`. Requires login.
+Get all wishlist owners: `id`, `slug`, `name`, `avatar_emoji`, `available_count` (gifts nobody has taken) and `preview_images` (up to 6). Requires login.
 
 ### GET /api/users/:slug
-Get one wishlist owner by address, with the same fields. Public: guests open wishlists by link.
+Get one wishlist owner by address, with `id`, `slug`, `name`, `avatar_emoji`. Public: guests open wishlists by link.
 
 ### GET /api/users/:slug/gifts
 Get all gifts for a wishlist owner (sorted by priority).

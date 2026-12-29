@@ -470,7 +470,9 @@
     "myWishlist": "Moja lista želja",
     "onlyYou": "Za sada ste ovde samo vi. Ostali će se pojaviti kada prihvate pozivnicu.",
     "notFound": "Lista želja nije pronađena",
-    "notFoundDescription": "Proverite link ili zamolite vlasnika da ga ponovo pošalje."
+    "notFoundDescription": "Proverite link ili zamolite vlasnika da ga ponovo pošalje.",
+    "availableGifts": "Slobodnih poklona: {count}",
+    "noAvailableGifts": "Nema slobodnih poklona"
   },
   "serverErrors": {
     "RATE_LIMITED": "Previše pokušaja. Pokušajte kasnije.",

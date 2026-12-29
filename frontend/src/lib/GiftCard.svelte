@@ -57,15 +57,19 @@
     class="flex min-h-[76px] flex-1 items-center gap-3 px-4 py-3 text-left transition-colors active:bg-black/[0.05] dark:active:bg-white/[0.06] sm:flex-col sm:items-stretch sm:gap-0 sm:rounded-2xl sm:p-0 sm:active:bg-transparent"
   >
     {#if hasImage}
-      <img
-        src={gift.image_url}
-        alt=""
-        loading="lazy"
-        on:error={() => (imageError = true)}
-        class="h-14 w-14 shrink-0 rounded-lg bg-white object-cover sm:w-full sm:rounded-b-none sm:rounded-t-2xl sm:object-contain {isLarge
+      <span
+        class="gift-picture h-14 w-14 shrink-0 overflow-hidden rounded-lg sm:w-full sm:rounded-b-none sm:rounded-t-2xl {isLarge
           ? 'sm:h-56'
           : 'sm:h-40'} {isAvailable ? '' : 'opacity-60 grayscale'}"
-      />
+      >
+        <img
+          src={gift.image_url}
+          alt=""
+          loading="lazy"
+          on:error={() => (imageError = true)}
+          class="h-full w-full object-cover sm:object-contain"
+        />
+      </span>
     {:else}
       <span
         class="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-black/[0.04] text-black/40 dark:bg-white/[0.08] dark:text-white/50 sm:hidden"
