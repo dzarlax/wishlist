@@ -5,6 +5,7 @@
   import { theme } from './lib/stores/theme.js';
   import { locale } from './lib/stores/locale.js';
   import { auth } from './lib/stores/auth.js';
+  import { references } from './lib/stores/references.js';
   import {
     fetchUser,
     fetchUsers,
@@ -15,6 +16,9 @@
     reserveUserGift,
     unreserveUserGift,
     claimUserGift,
+    joinUserGift,
+    leaveUserGift,
+    setUserGiftJoint,
     fetchReservations,
     dismissReservation,
     giftUserGift,
@@ -83,6 +87,7 @@
   let showViewModal = false;
   let showLoginModal = false;
   let showSettingsModal = false;
+  let settingsSection = '';
   let showHeaderMenu = false;
   let headerMenuEl;
 
@@ -119,6 +124,7 @@
         fetchCategories($locale),
         fetchPriorities($locale),
       ]);
+      references.set({ categories: categoriesList, priorities: prioritiesList });
     } catch {
       // Fallback — empty lists, filters won't show
     }
@@ -501,6 +507,20 @@
     purchased: { request: purchaseUserGift, message: 'toasts.markedPurchased' },
     unreserve: { request: unreserveUserGift, message: 'toasts.unreserved' },
     claim: { request: claimUserGift, message: 'toasts.claimed' },
+    reserveJoint: {
+      request: (slug, id) => reserveUserGift(slug, id, { joint: true }),
+      message: 'joint.opened',
+    },
+    join: { request: joinUserGift, message: 'joint.joinedToast' },
+    leave: { request: leaveUserGift, message: 'joint.leftToast' },
+    openJoint: {
+      request: (slug, id) => setUserGiftJoint(slug, id, true),
+      message: 'joint.opened',
+    },
+    closeJoint: {
+      request: (slug, id) => setUserGiftJoint(slug, id, false),
+      message: 'joint.stopped',
+    },
   };
 
   async function runReservationAction(gift, action, data = {}) {
@@ -510,7 +530,8 @@
     try {
       await request(gift.owner?.slug || currentUser.slug, gift.id, data);
       if (action === 'unreserve') forgetGuestReservation(gift.id);
-      toasts.success($t(message));
+      const handedOver = action === 'unreserve' && gift.joint?.count > 1;
+      toasts.success($t(handedOver ? 'joint.handedOver' : message));
     } catch (error) {
       toasts.error(error.message || $t('toasts.error'));
     } finally {
@@ -518,6 +539,11 @@
       loadGifts();
       if (isAuthenticated) loadReservations();
     }
+  }
+
+  function runFromDialog(action) {
+    showViewModal = false;
+    runReservationAction(selectedGift, action);
   }
 
   async function handleDismissDeleted(gift) {
@@ -846,6 +872,10 @@
         currentUserId={authUser?.id}
         loading={usersLoading}
         givingHref={givingHash}
+        on:addOwn={() => {
+          settingsSection = 'holidays';
+          showSettingsModal = true;
+        }}
       />
     {:else if !currentUser && authLoading && auth.getToken()}
       <!-- Restoring the session: do not flash the guest page -->
@@ -1013,6 +1043,8 @@
                 on:purchased={() => requestSecretCode(gift, 'purchased')}
                 on:unreserve={() => requestSecretCode(gift, 'unreserve')}
                 on:claim={() => requestSecretCode(gift, 'claim')}
+                on:join={() => runReservationAction(gift, 'join')}
+                on:leave={() => runReservationAction(gift, 'leave')}
                 on:gifted={() => handleMarkGifted(gift)}
                 on:refresh={loadGifts}
               />
@@ -1069,7 +1101,20 @@
 
 <!-- Modals -->
 {#if showSettingsModal && isAuthenticated}
-  <SettingsModal on:close={() => (showSettingsModal = false)} on:updated={loadGifts} />
+  <SettingsModal
+    initialSection={settingsSection}
+    on:close={() => {
+      showSettingsModal = false;
+      settingsSection = '';
+    }}
+    on:updated={() => {
+      loadGifts();
+      loadUsers(); // it has the holidays and the name of this member
+      loadReferenceData();
+      if (isOwner)
+        currentUser = { ...currentUser, name: authUser.name, avatar_emoji: authUser.avatar_emoji };
+    }}
+  />
 {/if}
 
 {#if showLoginModal}
@@ -1151,6 +1196,11 @@
       showViewModal = false;
       requestSecretCode(selectedGift, 'claim');
     }}
+    on:reserve-joint={() => runFromDialog('reserveJoint')}
+    on:join={() => runFromDialog('join')}
+    on:leave={() => runFromDialog('leave')}
+    on:open-joint={() => runFromDialog('openJoint')}
+    on:close-joint={() => runFromDialog('closeJoint')}
     on:dismiss={() => {
       showViewModal = false;
       handleDismissDeleted(selectedGift);

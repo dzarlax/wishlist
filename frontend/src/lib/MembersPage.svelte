@@ -1,6 +1,7 @@
 <script>
   import { t } from './utils/i18n.js';
   import Icon from './components/Icon.svelte';
+  import HolidayList from './HolidayList.svelte';
 
   export let users = [];
   export let currentUserId;
@@ -10,12 +11,20 @@
 
   let brokenImages = {};
 
+  // Somebody else buys this gift.
+  const isJoined = (gift) => Boolean(gift.joint?.joined && !gift.reserved_by_me);
+
   $: active = reservations.filter((gift) => gift.status !== 'gifted');
   $: givingCounts = [
     ['giving.countDeleted', active.filter((gift) => gift.deleted).length],
     [
       'giving.countToBuy',
-      active.filter((gift) => !gift.deleted && gift.status === 'reserved').length,
+      active.filter((gift) => !gift.deleted && gift.status === 'reserved' && !isJoined(gift))
+        .length,
+    ],
+    [
+      'giving.countJoined',
+      active.filter((gift) => !gift.deleted && gift.status === 'reserved' && isJoined(gift)).length,
     ],
     [
       'giving.countToGive',
@@ -53,6 +62,10 @@
   </span>
   <span class="text-black/30 dark:text-white/30"><Icon name="forward" size={18} /></span>
 </a>
+
+{#if !loading}
+  <HolidayList {users} {currentUserId} {reservations} on:addOwn />
+{/if}
 
 <section class="pb-10" aria-labelledby="members-title">
   <h2

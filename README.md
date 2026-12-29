@@ -357,6 +357,21 @@ Add a new gift. Requires authenticated owner access.
 
 **Priority codes:** `hot`, `medium`, `low`
 
+### Holidays
+- `GET /api/my/holidays` - the member's own yearly dates
+- `POST /api/my/holidays` - `{ "title": "Name day", "month": 5, "day": 7 }`; without `title` it is a birthday. Up to 20 dates
+- `DELETE /api/my/holidays/:id`
+
+Other members see them in `GET /api/users` (`holidays`). Guests do not. The home page can save all dates as a calendar file with a reminder two weeks before; dates added later need a new file.
+
+### Joint gifts
+For members only. The wishlist owner and guests see an ordinary reserved gift.
+- `POST /api/users/:slug/gifts/:id/reserve` with `{ "joint": true }` - reserve and let others join
+- `PUT /api/users/:slug/gifts/:id/joint` - `{ "open": true }` or `false`; for the member who reserved the gift
+- `POST /api/users/:slug/gifts/:id/join` and `/leave`
+
+When the organizer cancels, the first participant becomes the organizer. The price is divided equally.
+
 ### GET /api/my/reservations
 Gifts reserved by the logged-in member, each with the `owner` of the wishlist. `deleted` means that the owner has deleted the gift. Requires login.
 

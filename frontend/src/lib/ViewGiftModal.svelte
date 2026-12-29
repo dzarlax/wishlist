@@ -3,6 +3,7 @@
   import { createEventDispatcher } from 'svelte';
   import { fade } from 'svelte/transition';
   import { t, formatPrice, formatDate } from './utils/i18n.js';
+  import { categoryName, priorityName } from './stores/references.js';
   import { copyText } from './utils/clipboard.js';
   import { toasts } from './stores/toasts.js';
   import { isBackdropActivation, dialogFocus, sheet } from './utils/modal.js';
@@ -20,15 +21,26 @@
 
   $: displayPrice = $formatPrice(gift);
   $: isDeleted = gift.deleted && gift.status !== 'gifted';
+  $: joint = gift.joint;
+  $: canJoin = Boolean(joint?.open && !joint.joined);
+  $: isParticipant = Boolean(joint?.joined && !gift.reserved_by_me);
+  // What each one would pay, the viewer included.
+  $: people = joint ? joint.count + (canJoin ? 1 : 0) : 0;
+  $: share =
+    people > 1 && gift.price_amount
+      ? $formatPrice({ ...gift, price_amount: Number((gift.price_amount / people).toFixed(2)) })
+      : '';
   $: statusLabel = isDeleted
     ? $t('status.deleted')
-    : gift.status === 'reserved' && !isOwner
-      ? isGuestReservationOwner
-        ? $t('status.reservedByYou')
-        : $t('status.reservedByOther')
-      : gift.status === 'available'
-        ? $t('status.available')
-        : $t(`status.${gift.status}`);
+    : canJoin || (isParticipant && gift.status === 'reserved')
+      ? $t(canJoin ? 'joint.collecting' : 'joint.youJoined')
+      : gift.status === 'reserved' && !isOwner
+        ? isGuestReservationOwner
+          ? $t('status.reservedByYou')
+          : $t('status.reservedByOther')
+        : gift.status === 'available'
+          ? $t('status.available')
+          : $t(`status.${gift.status}`);
   async function copyGiftLink() {
     try {
       await copyText(gift.link);
@@ -137,13 +149,13 @@
         {#if gift.priority_code}
           <div>
             <dt>{$t('modals.add.priority')}</dt>
-            <dd>{$t(`priorities.${gift.priority_code}`)}</dd>
+            <dd>{$priorityName(gift.priority_code)}</dd>
           </div>
         {/if}
         {#if gift.category_code}
           <div>
             <dt>{$t('modals.add.category')}</dt>
-            <dd>{$t(`categories.${gift.category_code}`)}</dd>
+            <dd>{$categoryName(gift.category_code)}</dd>
           </div>
         {/if}
         {#if isOwner && gift.reserved_at}
@@ -160,7 +172,38 @@
         {/if}
       </dl>
 
-      {#if gift.link || isOwner || gift.owner}
+      {#if joint && !isDeleted}
+        <section aria-labelledby="joint-title">
+          <h3 id="joint-title" class="font-semibold text-graphite dark:text-dark-text">
+            {$t('joint.title')}
+          </h3>
+          <p class="mt-1 text-sm text-black/60 dark:text-white/60">
+            {$t('joint.count', { count: joint.count })}{#if share}. {$t(
+                canJoin ? 'joint.shareWithYou' : 'joint.share',
+                { price: share }
+              )}{/if}
+          </p>
+          {#if joint.participants}
+            <ul
+              class="mt-3 divide-y divide-black/[0.08] rounded-xl bg-white px-4 dark:divide-white/[0.10] dark:bg-white/[0.08]"
+            >
+              {#each joint.participants as person, i (i)}
+                <li class="flex min-h-12 items-center gap-3 py-2 text-graphite dark:text-dark-text">
+                  <span aria-hidden="true">{person.avatar_emoji || '🎁'}</span>
+                  <span class="min-w-0 flex-1 break-words"
+                    >{person.name}{person.me ? ` (${$t('joint.you')})` : ''}</span
+                  >
+                  {#if person.organizer}
+                    <span class="text-black/60 dark:text-white/60">{$t('joint.buys')}</span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {/if}
+
+      {#if gift.link || isOwner || gift.owner || gift.reserved_by_me}
         <div
           class="divide-y divide-black/[0.08] overflow-hidden rounded-xl bg-white dark:divide-white/[0.10] dark:bg-white/[0.08]"
         >
@@ -176,6 +219,14 @@
             <a href={`#/${gift.owner.slug}`} on:click={() => dispatch('close')} class={row}>
               <Icon name="gift" />{$t('users.wishlistOf', { name: gift.owner.name })}
             </a>
+          {/if}
+          {#if gift.reserved_by_me && gift.status === 'reserved' && !isDeleted}
+            <button
+              on:click={() => dispatch(joint?.open ? 'close-joint' : 'open-joint')}
+              class={row}
+            >
+              <Icon name="people" />{$t(joint?.open ? 'joint.stop' : 'joint.offer')}
+            </button>
           {/if}
           {#if isOwner}
             <button on:click={() => dispatch('edit')} class={row}>
@@ -208,6 +259,19 @@
         {:else if gift.status === 'available'}
           <button on:click={() => dispatch('reserve')} class={primary}>
             {$t('actions.reserve')}
+          </button>
+          {#if canClaim}
+            <button on:click={() => dispatch('reserve-joint')} class={secondary}>
+              {$t('joint.reserve')}
+            </button>
+          {/if}
+        {:else if canJoin}
+          <button on:click={() => dispatch('join')} class={primary}>
+            {$t('joint.join')}
+          </button>
+        {:else if isParticipant}
+          <button on:click={() => dispatch('leave')} class={secondary}>
+            {$t('joint.leave')}
           </button>
         {:else if canClaim}
           <button on:click={() => dispatch('claim')} class={secondary}>

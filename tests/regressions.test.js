@@ -140,7 +140,7 @@ for (const dialect of ['sqlite', 'postgres']) {
     const list = (await app.request('GET', '/api/users', { token })).data;
     assert.equal(list.length, 2);
     for (const user of list) {
-      assert.deepEqual(Object.keys(user).sort(), [...expected, 'available_count', 'preview_images'].sort());
+      assert.deepEqual(Object.keys(user).sort(), [...expected, 'available_count', 'holidays', 'preview_images'].sort());
     }
     assert.deepEqual(Object.keys((await app.request('GET', '/api/users/owner')).data).sort(), expected);
     assert.equal((await app.request('GET', '/api/auth/me', { token })).data.email, 'owner@example.test');
@@ -308,6 +308,113 @@ for (const dialect of ['sqlite', 'postgres']) {
     assert.equal((await dismiss(id, owner)).status, 404);
     assert.equal((await dismiss(id, member)).status, 204);
     assert.deepEqual(await mine(), []);
+  });
+
+  test(`[${dialect}] members add holidays that only members see`, options, async t => {
+    const app = await createApp(t, dialect);
+    const owner = await app.login('owner', 'owner-password');
+    const guest = await app.login('guest', 'guest-password');
+    const add = (body, token = owner) => app.request('POST', '/api/my/holidays', { body, token });
+
+    assert.equal((await add({ month: 5, day: 7 })).status, 201);
+    assert.equal((await app.request('POST', '/api/my/holidays', { body: { month: 5, day: 7 } })).status, 401);
+    const leap = await add({ title: ' Name day ', month: 2, day: 29 });
+    assert.deepEqual([leap.status, leap.data.title], [201, 'Name day']);
+    const bad = [{}, { month: 2, day: 30 }, { month: 13, day: 1 }, { month: 0, day: 1 }, { month: '5', day: 1 },
+      { month: 5, day: 1.5 }, { month: 5, day: 1, title: 'x'.repeat(61) }, { month: 5, day: 1, title: ['x'] }];
+    for (const body of bad) assert.equal((await add(body)).status, 400, JSON.stringify(body));
+
+    const users = (await app.request('GET', '/api/users', { token: guest })).data;
+    assert.deepEqual(users.map(user => user.holidays.map(({ title, month, day }) => [title, month, day])),
+      [[['Name day', 2, 29], [null, 5, 7]], []]);
+    assert.equal('holidays' in (await app.request('GET', '/api/users/owner')).data, false);
+
+    const remove = token => app.request('DELETE', `/api/my/holidays/${leap.data.id}`, { token });
+    assert.equal((await remove(guest)).status, 404);
+    assert.equal((await remove(owner)).status, 204);
+    assert.equal((await app.request('GET', '/api/my/holidays', { token: owner })).data.length, 1);
+    for (let i = 0; i < 19; i++) assert.equal((await add({ month: 1, day: 1 })).status, 201);
+    assert.equal((await add({ month: 1, day: 1 })).data.code, 'TOO_MANY_HOLIDAYS');
+  });
+
+  test(`[${dialect}] members give a gift together and the owner does not learn it`, options, async t => {
+    const app = await createApp(t, dialect, {
+      USERS: ['owner', 'guest', 'user-b', 'user-c'].map(slug => `${slug}:${slug}:${slug}-password`).join(',')
+    });
+    const [owner, a, b, c] = await Promise.all(
+      ['owner', 'guest', 'user-b', 'user-c'].map(slug => app.login(slug, `${slug}-password`))
+    );
+    const gifts = '/api/users/owner/gifts';
+    const { id } = await app.gift(owner, { name: 'Bike', price_amount: 300 });
+    const act = (action, token, body = {}) => app.request('POST', `${gifts}/${id}/${action}`, { body, token });
+    const open = (value, token) => app.request('PUT', `${gifts}/${id}/joint`, { body: { open: value }, token });
+    const see = async token => (await app.request('GET', `${gifts}/${id}`, { token })).data;
+    const mine = async token => (await app.request('GET', '/api/my/reservations', { token })).data;
+
+    await act('reserve', a);
+    assert.equal((await act('join', b)).data.code, 'JOINT_CLOSED');
+    assert.equal((await see(b)).joint, undefined);
+    assert.equal((await open(true, b)).status, 409);
+    assert.equal((await open('yes', a)).status, 400);
+    assert.equal((await open(true, a)).status, 200);
+    assert.deepEqual((await see(b)).joint, { open: true, joined: false, count: 1 });
+
+    assert.equal((await act('join', undefined)).status, 401);
+    assert.equal((await act('join', owner)).status, 403);
+    assert.equal((await act('join', a)).status, 409); // the organizer already takes part
+    await Promise.all([act('join', b), act('join', b)]);
+    const joined = await act('join', c);
+    assert.deepEqual(joined.data.joint.participants.map(person => [person.name, person.organizer, person.me]),
+      [['guest', true, false], ['user-b', false, false], ['user-c', false, true]]);
+    assert.equal(joined.data.reserved_by_me, undefined);
+    assert.deepEqual((await mine(b)).map(gift => [gift.id, gift.joint.count]), [[id, 3]]);
+
+    // The same as for any reserved gift: no field and no number tells the owner or a guest.
+    const plain = await app.gift(owner, { name: 'Lamp' });
+    await app.request('POST', `${gifts}/${plain.id}/reserve`, { body: { secret_code: 'code' } });
+    for (const token of [owner, undefined]) {
+      const list = (await app.request('GET', gifts, { token })).data;
+      const [joint, ordinary] = [id, plain.id].map(key => list.find(gift => gift.id === key));
+      assert.deepEqual(Object.keys(joint).sort(), Object.keys(ordinary).sort());
+      assert.equal('joint' in (await see(token)), false);
+    }
+
+    assert.equal((await act('purchased', b)).status, 403); // only the organizer buys
+    assert.equal((await open(false, a)).data.joint.open, false);
+    assert.equal((await act('purchased', a)).data.status, 'purchased');
+    assert.equal((await act('leave', c)).status, 200);
+    assert.equal((await act('leave', c)).status, 409);
+
+    // The organizer leaves: the gift stays with the others.
+    const handed = await act('unreserve', a);
+    assert.deepEqual([handed.data.status, handed.data.reserved_by_me], ['reserved', undefined]);
+    assert.deepEqual([(await see(b)).reserved_by_me, await mine(a)], [true, []]);
+
+    // A joint gift that the owner deletes stays until everyone has seen it.
+    await open(true, b);
+    await act('join', c);
+    await app.request('DELETE', `${gifts}/${id}`, { token: owner });
+    const dismiss = token => app.request('DELETE', `/api/my/reservations/${id}`, { token });
+    assert.equal((await dismiss(a)).status, 404);
+    assert.equal((await dismiss(b)).status, 204);
+    assert.deepEqual((await mine(c)).map(gift => gift.deleted), [true]);
+    assert.equal((await dismiss(c)).status, 204);
+    assert.equal((await dismiss(c)).status, 404);
+  });
+
+  test(`[${dialect}] nobody is lost when a joint gift changes at the same moment`, options, async t => {
+    const app = await createApp(t, dialect, {
+      USERS: ['owner', 'guest', 'user-b'].map(slug => `${slug}:${slug}:${slug}-password`).join(',')
+    });
+    const [owner, a, b] = await Promise.all(['owner', 'guest', 'user-b'].map(slug => app.login(slug, `${slug}-password`)));
+    for (let round = 0; round < 8; round++) {
+      const { id } = await app.gift(owner);
+      const act = (action, token, body = {}) => app.request('POST', `/api/users/owner/gifts/${id}/${action}`, { body, token });
+      assert.equal((await act('reserve', a, { joint: true })).data.joint.open, true);
+      const [join] = await Promise.all([act('join', b), act('unreserve', a)]);
+      const gift = (await app.request('GET', `/api/users/owner/gifts/${id}`, { token: b })).data;
+      assert.deepEqual([gift.status, gift.reserved_by_me], join.status === 200 ? ['reserved', true] : ['available', undefined]);
+    }
   });
 
   test(`[${dialect}] a member claims a reservation made with a code`, options, async t => {

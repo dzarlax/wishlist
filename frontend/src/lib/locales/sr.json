@@ -176,16 +176,10 @@
   "settings": {
     "title": "Podešavanja",
     "categories": "Kategorije",
-    "categoriesDescription": "Grupe poklona koje vide gosti i vlasnik liste.",
     "priorities": "Prioriteti",
-    "prioritiesDescription": "Oznake važnosti koje pomažu u sortiranju želja.",
     "profile": "Profil",
-    "profileDescription": "Email, jezik AI i lozinka trenutnog vlasnika liste želja.",
-    "adminDescription": "Pozivnice, AI pristup i korisnička prava.",
-    "sortOrder": "Redosled",
     "translations": "Prevodi",
     "add": "Dodaj",
-    "empty": "Prazno",
     "changePassword": "Promeni lozinku",
     "currentPassword": "Trenutna lozinka",
     "newPassword": "Nova lozinka",
@@ -200,9 +194,21 @@
     "code": "Kod",
     "moveUp": "Pomeri gore: {name}",
     "moveDown": "Pomeri dole: {name}",
-    "codeAndNameRequired": "Unesite kod i naziv na ruskom",
     "nameToTranslateRequired": "Popunite bar jedan naziv",
-    "translationsFilled": "Prevodi su popunjeni"
+    "translationsFilled": "Prevodi su popunjeni",
+    "nameAndEmoji": "Ime i emodži",
+    "name": "Ime",
+    "emoji": "Emodži",
+    "chooseEmoji": "Izaberi {emoji}",
+    "notSet": "Nije unet",
+    "password": "Lozinka",
+    "shared": "Za sve članove",
+    "back": "Nazad",
+    "newItem": "Nova stavka",
+    "codeHint": "Latinična slova i cifre. Kod kasnije nije moguće promeniti.",
+    "itemName": "Naziv",
+    "fillTranslations": "Popuni prevode",
+    "deleteConfirm": "Obrisati „{name}“ za sve članove? Pokloni će ostati."
   },
   "auth": {
     "login": "Prijavi se",
@@ -253,7 +259,6 @@
     "resetLinkReady": "Kopirajte jednokratni link i pošaljite ga korisniku. Važi 30 minuta.",
     "resetLinkConfirmation": "Napraviti link za resetovanje lozinke za /{slug}? Prethodni link za ovaj profil prestaće da važi.",
     "closeCredentialForm": "Zatvori",
-    "title": "Admin",
     "createInvite": "Napravi pozivnicu",
     "nameHint": "Ime",
     "aiAccess": "AI pristup",
@@ -263,11 +268,19 @@
     "inviteCreated": "Pozivnica napravljena",
     "inviteRevoked": "Pozivnica opozvana",
     "accessUpdated": "Pristup ažuriran",
-    "users": "Korisnici",
+    "users": "Članovi",
     "invites": "Pozivnice",
     "invite": "Pozivnica",
-    "expires": "ističe",
-    "revoke": "Opozovi"
+    "revoke": "Opozovi",
+    "adminRights": "Administratorska prava",
+    "inviteLink": "Link za pozivnicu",
+    "sentInvites": "Napravljene pozivnice",
+    "inviteStatus": {
+      "active": "Važi do {date}",
+      "used": "Iskorišćena",
+      "expired": "Istekla",
+      "revoked": "Opozvana"
+    }
   },
   "language": {
     "switch": "Пребаци на српски",
@@ -497,7 +510,9 @@
     "EMAIL_IN_USE": "Ovaj email se već koristi.",
     "ALREADY_EXISTS": "Ovo već postoji.",
     "SESSION_EXPIRED": "Sesija je istekla. Prijavite se ponovo.",
-    "NETWORK": "Nema veze sa serverom."
+    "NETWORK": "Nema veze sa serverom.",
+    "JOINT_CLOSED": "Ovom poklonu više nije moguće pridružiti se.",
+    "TOO_MANY_HOLIDAYS": "Možete dodati najviše 20 datuma."
   },
   "giving": {
     "title": "Poklanjam",
@@ -514,6 +529,47 @@
     "deleted": "Vlasnik je obrisao",
     "deletedHint": "Vlasnik je uklonio ove poklone sa liste želja. Ne zna da ste ih vi rezervisali.",
     "dismiss": "Ukloni sa liste",
-    "countDeleted": "Vlasnik je obrisao: {count}"
+    "countDeleted": "Vlasnik je obrisao: {count}",
+    "joined": "Učestvujete",
+    "countJoined": "Učestvujete u poklonima: {count}"
+  },
+  "holidays": {
+    "title": "Predstojeći praznici",
+    "birthday": "Rođendan",
+    "giftChosen": "Poklon izabran",
+    "noGift": "Poklon nije izabran",
+    "addToCalendar": "Dodaj sve u kalendar",
+    "addOwn": "Dodajte svoj rođendan",
+    "mine": "Moji praznici",
+    "mineHint": "Drugi članovi vide datum na početnoj strani i mogu da ga dodaju u kalendar. Gosti sa linkom ga ne vide.",
+    "kind": "Praznik",
+    "other": "Drugi",
+    "name": "Naziv",
+    "namePlaceholder": "Na primer: imendan",
+    "day": "Dan",
+    "month": "Mesec",
+    "add": "Dodaj datum",
+    "remove": "Obriši: {name}",
+    "addAnother": "Dodaj još jedan datum"
+  },
+  "joint": {
+    "title": "Zajednički poklon",
+    "collecting": "Zajednički poklon",
+    "youJoined": "Učestvujete",
+    "count": "Učesnika: {count}",
+    "share": "Po {price} po osobi",
+    "shareWithYou": "Sa vama po {price} po osobi",
+    "you": "vi",
+    "buys": "Kupuje",
+    "join": "Učestvuj",
+    "leave": "Napusti zajednički poklon",
+    "reserve": "Zajedno",
+    "offer": "Predloži zajednički poklon",
+    "stop": "Ne pozivaj više nikoga",
+    "opened": "Poklon je vaš. Drugi članovi sada mogu da učestvuju.",
+    "joinedToast": "Učestvujete! Poklon je na strani „Poklanjam“.",
+    "leftToast": "Napustili ste zajednički poklon.",
+    "stopped": "Novi učesnici više ne mogu da se pridruže.",
+    "handedOver": "Napustili ste poklon. Sada ga kupuje drugi učesnik."
   }
 }

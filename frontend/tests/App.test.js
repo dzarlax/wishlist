@@ -256,6 +256,139 @@ describe('App', () => {
     expect(sources.sort()).toEqual(['/api/images/abc', 'https://shop.example/desk.jpg']);
   });
 
+  describe('for members', () => {
+    const wishlist = '/api/users/alexey/gifts';
+    const member = { id: 2, slug: 'user-b', name: 'User B', avatar_emoji: '🌸' };
+    let requests;
+
+    function mockMember({ gifts = [], userList = [users[0], member] } = {}) {
+      requests = [];
+      auth.setSession('test-token', member);
+      mockApi({ gifts, userList });
+      const fetchApi = global.fetch;
+      global.fetch = vi.fn((url, options) => {
+        const path = String(url);
+        if (options?.method && options.method !== 'GET') {
+          requests.push([options.method, path, options.body && JSON.parse(options.body)]);
+          return jsonResponse(gifts[0] || {});
+        }
+        if (path === '/api/auth/me') return jsonResponse(member);
+        if (path === '/api/my/reservations' || path === '/api/my/holidays') return jsonResponse([]);
+        return fetchApi(url, options);
+      });
+    }
+
+    afterEach(() => auth.logout());
+
+    const lamp = {
+      id: 1,
+      name: 'Lamp',
+      status: 'reserved',
+      created_at: '2026-01-01',
+      price_amount: 90,
+      price_currency: 'EUR',
+    };
+
+    it('lists the holidays of others and offers to add an own one', async () => {
+      const today = new Date();
+      const holiday = { id: 5, title: null, month: today.getMonth() + 1, day: today.getDate() };
+      mockMember({ userList: [{ ...users[0], holidays: [holiday] }, member] });
+      const { findByText, container } = render(App);
+      await findByText('Upcoming holidays');
+      expect(container.textContent).toContain('today');
+      expect(container.textContent).toContain('No gift chosen');
+      await fireEvent.click(await findByText('Add your birthday'));
+      await fireEvent.click(await findByText('Add date'));
+      expect(requests).toEqual([['POST', '/api/my/holidays', { title: null, month: 1, day: 1 }]]);
+    });
+
+    it('joins a gift that another member has opened', async () => {
+      window.location.hash = '#/alexey';
+      mockMember({ gifts: [{ ...lamp, joint: { open: true, joined: false, count: 2 } }] });
+      const { findByLabelText, findByRole } = render(App);
+      await fireEvent.click(await findByLabelText(/Lamp/));
+      const dialog = await findByRole('dialog');
+      expect(dialog.textContent).toContain('People: 2');
+      expect(dialog.textContent).toContain('€30 each with you');
+      expect(dialog.textContent).not.toContain('Add to');
+      const join = [...dialog.querySelectorAll('button')].find((b) =>
+        b.textContent.includes('Chip in')
+      );
+      await fireEvent.click(join);
+      expect(requests).toEqual([['POST', `${wishlist}/1/join`, {}]]);
+    });
+
+    it('shows the participants, and only the organizer can stop inviting', async () => {
+      window.location.hash = '#/alexey';
+      const participants = [
+        { name: 'User B', organizer: true, me: true },
+        { name: 'User C', organizer: false, me: false },
+      ];
+      mockMember({
+        gifts: [
+          {
+            ...lamp,
+            reserved_by_me: true,
+            joint: { open: true, joined: true, count: 2, participants },
+          },
+        ],
+      });
+      const { findByLabelText, findByRole, findByText } = render(App);
+      await fireEvent.click(await findByLabelText(/Lamp/));
+      const dialog = await findByRole('dialog');
+      expect(dialog.textContent).toContain('User B (you)');
+      expect(dialog.textContent).toContain('User C');
+      expect(dialog.textContent).toContain('€45 each');
+      await fireEvent.click(await findByText('Stop inviting others'));
+      expect(requests).toEqual([['PUT', `${wishlist}/1/joint`, { open: false }]]);
+    });
+
+    it('reserves an available gift to give it jointly', async () => {
+      window.location.hash = '#/alexey';
+      mockMember({ gifts: [{ ...lamp, status: 'available' }] });
+      const { findByLabelText, findByText } = render(App);
+      await fireEvent.click(await findByLabelText(/Lamp/));
+      await fireEvent.click(await findByText('Give jointly'));
+      expect(requests).toEqual([['POST', `${wishlist}/1/reserve`, { joint: true }]]);
+    });
+  });
+
+  it('names a category as it is called in the settings', async () => {
+    window.location.hash = '#/alexey';
+    mockApi({
+      gifts: [
+        {
+          id: 1,
+          name: 'Lamp',
+          status: 'available',
+          category_code: 'electronics',
+          created_at: '2026-01-01',
+        },
+        {
+          id: 2,
+          name: 'Trip',
+          status: 'available',
+          category_code: 'travel',
+          created_at: '2026-01-01',
+        },
+      ],
+    });
+    const fetchApi = global.fetch;
+    global.fetch = vi.fn((url, options) =>
+      String(url).startsWith('/api/categories')
+        ? jsonResponse([
+            { code: 'electronics', name: 'Renamed' },
+            { code: 'travel', name: 'Travel' },
+          ])
+        : fetchApi(url, options)
+    );
+    const { container, findByText } = render(App);
+    await findByText('Trip');
+    const cards = [...container.querySelectorAll('article')].map((card) => card.textContent);
+    expect(cards.find((text) => text.includes('Lamp'))).toContain('Renamed');
+    expect(cards.find((text) => text.includes('Trip'))).toContain('Travel');
+  });
+
   it('forgets the list of members after logout', async () => {
     auth.setSession('test-token', users[0]);
     const fetchApi = global.fetch;

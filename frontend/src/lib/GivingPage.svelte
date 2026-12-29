@@ -18,13 +18,14 @@
   };
 
   // A gift the owner already has is history, even if they have deleted it since.
-  function groupOf({ status, deleted }) {
+  function groupOf({ status, deleted, joint, reserved_by_me }) {
     if (status === 'gifted') return 'given';
     if (deleted) return 'deleted';
-    return status === 'purchased' ? 'toGive' : 'toBuy';
+    if (status === 'purchased') return 'toGive';
+    return joint?.joined && !reserved_by_me ? 'joined' : 'toBuy';
   }
 
-  $: groups = ['deleted', 'toBuy', 'toGive', 'given']
+  $: groups = ['deleted', 'toBuy', 'joined', 'toGive', 'given']
     .map((key) => ({ key, gifts: reservations.filter((gift) => groupOf(gift) === key) }))
     .filter((group) => group.gifts.length > 0);
 </script>
@@ -102,6 +103,11 @@
                     <span
                       class="mt-0.5 block text-sm tabular-nums text-graphite dark:text-dark-text"
                       >{price}</span
+                    >
+                  {/if}
+                  {#if gift.joint}
+                    <span class="mt-0.5 block text-sm text-black/60 dark:text-white/60"
+                      >{$t('joint.count', { count: gift.joint.count })}</span
                     >
                   {/if}
                 </span>

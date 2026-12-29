@@ -85,6 +85,24 @@ const validateReserve = [
   requireCodeFromGuests
 ];
 
+const validateJoint = [
+  giftId(),
+  body('open').custom(value => typeof value === 'boolean').withMessage('open must be true or false'),
+  checkValidation
+];
+
+// 2024 is a leap year: 29 February is a valid date.
+const isDate = (month, day) => new Date(Date.UTC(2024, month - 1, day)).getUTCMonth() === month - 1;
+
+const validateHoliday = [
+  text('title', 60),
+  body('month').custom(value => Number.isInteger(value) && value >= 1 && value <= 12).withMessage('Invalid month'),
+  body('day')
+    .custom((value, { req }) => Number.isInteger(value) && value >= 1 && value <= 31 && isDate(req.body.month, value))
+    .withMessage('Invalid day'),
+  checkValidation
+];
+
 const referenceFields = [
   text('emoji', 20),
   body('sort_order').optional({ values: 'null' }).isInt({ min: -100000, max: 100000 }).withMessage('Invalid sort_order').toInt(),
@@ -127,6 +145,8 @@ module.exports = {
   validateUnreserve: validateSecretCode,
   validatePurchased: validateSecretCode,
   validateClaim,
+  validateHoliday,
+  validateJoint,
   validateReferenceCreate,
   validateReferenceUpdate,
   validateProfile,

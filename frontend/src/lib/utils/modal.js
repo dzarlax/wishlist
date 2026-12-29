@@ -88,7 +88,9 @@ export function dialogFocus(node) {
 
   function keepTabInside(event) {
     if (event.key !== 'Tab') return;
-    const items = [...node.querySelectorAll(FOCUSABLE)];
+    const items = [...node.querySelectorAll(FOCUSABLE)].filter(
+      (item) => item.checkVisibility?.() ?? true
+    );
     if (items.length === 0) return event.preventDefault();
     const edge = event.shiftKey ? items[0] : items.at(-1);
     if (document.activeElement === edge || document.activeElement === node) {
