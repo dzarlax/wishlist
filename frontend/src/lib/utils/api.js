@@ -221,6 +221,18 @@ export async function acceptInvite(token, data) {
   return post(`/api/invites/${encodeURIComponent(token)}/accept`, data);
 }
 
+export async function fetchMyInvites() {
+  return get('/api/my/invites');
+}
+
+export async function createMyInvite(data) {
+  return post('/api/my/invites', data);
+}
+
+export async function revokeMyInvite(id) {
+  return post(`/api/my/invites/${id}/revoke`, {});
+}
+
 export async function fetchAdminInvites() {
   return get('/api/admin/invites');
 }

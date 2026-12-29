@@ -49,7 +49,8 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 **Access rules:**
 - Login returns a JWT (`Authorization: Bearer`), stored in `localStorage` as `auth_token`
 - Gift create/update/delete/archive: the wishlist owner (`requireOwner`)
-- Invites, user access, categories and priorities: admins (`requireAdmin`)
+- User access, categories, priorities and all invites: admins (`requireAdmin`)
+- Any member invites friends (`/api/my/invites`, `InviteFriendModal`): at most 5 active links, never with AI access
 - AI parsing: login plus `can_use_ai`. It writes in `users.ai_language`; NULL means the interface language sent as `locale`
 - Reserve/unreserve/purchased: guests are authorized by the `secret_code` chosen when reserving, members by their session (`gifts.reserved_by_user_id`). On their own wishlist an owner counts as a guest. `claim` links a reservation made with a code to a member
 - The JWT carries `users.token_version`. Changing or resetting a password increments it, which revokes all earlier tokens
@@ -102,7 +103,7 @@ Status transitions: `available` → `reserved` → `purchased` → `gifted` (arc
 ### Frontend Structure
 
 `frontend/src/App.svelte` holds the page state. In `frontend/src/lib/`:
-- `*Modal.svelte`, `GiftCard`, `HomePage` (guests; `GiftShelf` is a try-out of a reservation: a tapped gift gets wrapped; `WishlistDemo` is an example list as its owner and as friends see it; `HomeFeatures`), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `GivingPage` (`#/my/giving`: gifts the member has reserved), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
+- `*Modal.svelte`, `GiftCard`, `HomePage` (guests; `GiftShelf` is a try-out of a reservation: a tapped gift gets wrapped; `WishlistDemo` is an example list as its owner and as friends see it; `HomeFeatures`), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `InviteFriendModal`, `GivingPage` (`#/my/giving`: gifts the member has reserved), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
 - `HolidayList` (upcoming holidays on the logged-in home, calendar file)
 - `SettingsModal` (list of sections, navigation) and `settings/` - one component per section, shared classes in `styles.js`. Phones show the list or one section, wider screens both. A section opens an item through `bind:detail`; a choice saves at once, text has a Save button, deleting shared items asks first
 - `components/` - toasts, `Icon.svelte`

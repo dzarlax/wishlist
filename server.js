@@ -7,7 +7,7 @@ const morgan = require('morgan');
 const fs = require('fs');
 const { body, validationResult } = require('express-validator');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
-const { adminAuthLimiter, reservationLimiter, passwordResetLimiter, passwordChangeLimiter, ssoStartLimiter } = require('./server/middleware/rateLimiter');
+const { adminAuthLimiter, reservationLimiter, passwordResetLimiter, passwordChangeLimiter, inviteLimiter, ssoStartLimiter } = require('./server/middleware/rateLimiter');
 const { requireAdmin, requireAiAccess } = require('./server/middleware/access');
 const {
   validateGiftCreate,
@@ -381,6 +381,33 @@ app.post('/api/admin/invites/:id/revoke', requireAdmin, async (req, res) => {
 
   const updated = await Invite.revoke(id);
   res.json(Invite.sanitizeInvite(updated));
+});
+
+// Every member may invite friends; access flags are only for admins to give.
+app.get('/api/my/invites', requireAuth, async (req, res) => {
+  res.json({ invites: await Invite.findByCreator(req.currentUser.id), max_active: InviteModel.MAX_ACTIVE_PER_MEMBER });
+});
+
+app.post('/api/my/invites', requireAuth, inviteLimiter, async (req, res) => {
+  const nameHint = normalizeOptionalString(req.body.name_hint);
+  if (nameHint && nameHint.length > 100) {
+    return res.status(400).json({ error: 'Name hint is too long', code: 'VALIDATION_FAILED' });
+  }
+  const created = await Invite.createByMember(req.currentUser.id, nameHint);
+  if (!created) return res.status(409).json({ error: 'Too many active invites', code: 'TOO_MANY_INVITES' });
+  res.status(201).json({ ...Invite.presentToCreator(created.invite), invite_url: getInviteUrl(created.token) });
+});
+
+app.post('/api/my/invites/:id/revoke', requireAuth, async (req, res) => {
+  const id = getCredentialUserId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'Invalid invite id' });
+  const invite = await Invite.findById(id);
+  // The same answer for someone else's invite: do not tell that it exists
+  if (!invite || invite.created_by_user_id !== req.currentUser.id) {
+    return res.status(404).json({ error: 'Invite not found' });
+  }
+  if (Invite.getStatus(invite) !== 'active') return res.status(400).json({ error: 'Invite is not active' });
+  res.json(Invite.presentToCreator(await Invite.revoke(id)));
 });
 
 app.get('/api/admin/users', requireAdmin, async (req, res) => {

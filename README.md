@@ -22,8 +22,8 @@ Minimalist design, dark/light theme support, multi-language interface (Russian, 
 - 🌍 **Multi-language support**: Russian, English, Serbian
 - 🔐 **JWT authentication** with local password login and optional Authentik or generic OIDC SSO
 - 👥 **Member directory**: after login, the home page links to everyone's wishlist; guests see no list there
-- ✉️ **Invite-link registration** for adding new wishlist owners
-- 🛡️ **Admin approval controls** for invite creation, admin grants, and AI access
+- ✉️ **Invite-link registration**: any member can invite friends, up to five active links at a time
+- 🛡️ **Admin controls**: all invites, admin grants, and AI access
 
 ## 🚀 Installation
 
@@ -264,7 +264,7 @@ Initialization includes:
 ## 👥 User Onboarding Process
 
 1. A bootstrap admin logs in.
-2. The admin creates an invite link in Settings → Admin.
+2. The admin creates an invite link in Settings → Invites, or any member does in the menu → Invite a friend.
 3. The invite link is sent to the new user.
 4. The new user registers from the invite link. Email is optional.
 5. The user can create and manage only their own wishlist after login.
@@ -301,6 +301,12 @@ Create an invite link. Requires admin access.
   "can_use_ai": false
 }
 ```
+
+### GET, POST /api/my/invites
+List your own invites or create one (`name_hint` is optional). For any member, up to five active at a time; such invites never give AI access. The link is returned only once.
+
+### POST /api/my/invites/:id/revoke
+Revoke your own active invite.
 
 ### GET /api/invites/:token
 Return public invite details before registration.
