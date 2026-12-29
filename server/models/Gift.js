@@ -5,12 +5,19 @@ class GiftModel {
     this.db = db;
   }
 
-  sanitizeGift(gift) {
+  /**
+   * Public form of a gift. `viewerId` is the logged-in member who reads it: only
+   * they learn, by `reserved_by_me`, that the reservation is theirs.
+   */
+  sanitizeGift(gift, viewerId = null) {
     if (!gift) return null;
     const sanitized = { ...gift };
     delete sanitized.secret_code;
     // Everyone, the owner included, reads this response: never reveal the giver.
     delete sanitized.reserved_by;
+    delete sanitized.reserved_by_user_id;
+    delete sanitized.deleted_at;
+    if (viewerId !== null && gift.reserved_by_user_id === viewerId) sanitized.reserved_by_me = true;
     sanitized.reserved = Boolean(sanitized.reserved);
     // Build display price: prefer structured fields, fall back to legacy text
     if (sanitized.price_amount != null) {
@@ -33,7 +40,7 @@ class GiftModel {
       FROM gifts g
       LEFT JOIN priorities p ON g.priority_code = p.code
       LEFT JOIN currency_rates cr ON g.price_currency = cr.currency
-      ${userId !== null ? 'WHERE g.user_id = ?' : ''}
+      WHERE g.deleted_at IS NULL ${userId !== null ? 'AND g.user_id = ?' : ''}
       ORDER BY COALESCE(p.sort_order, 99), g.created_at DESC
     `;
     const params = userId !== null ? [userId] : [];
@@ -51,7 +58,7 @@ class GiftModel {
       SELECT g.user_id, g.image_url
       FROM gifts g
       LEFT JOIN priorities p ON g.priority_code = p.code
-      WHERE g.status = 'available'
+      WHERE g.status = 'available' AND g.deleted_at IS NULL
       ORDER BY COALESCE(p.sort_order, 99), g.created_at DESC, g.id DESC
     `);
     const summaries = new Map();
@@ -65,7 +72,7 @@ class GiftModel {
   }
 
   async findById(id) {
-    return this.db.getOne('SELECT * FROM gifts WHERE id = ?', [id]);
+    return this.db.getOne('SELECT * FROM gifts WHERE id = ? AND deleted_at IS NULL', [id]);
   }
 
   async create(data) {
@@ -92,37 +99,79 @@ class GiftModel {
     return this.findById(id);
   }
 
+  /**
+   * Delete a gift from the wishlist. If a member has reserved it, the row stays for
+   * them only (see `findReservedBy`) until they dismiss it. Marking comes first: it
+   * stops every other state change, so a simultaneous reservation cannot be lost.
+   */
   async delete(id) {
-    await this.db.run('DELETE FROM gifts WHERE id = ?', [id]);
+    await this.db.run('UPDATE gifts SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL', [id]);
+    await this.db.run('DELETE FROM gifts WHERE id = ? AND deleted_at IS NOT NULL AND reserved_by_user_id IS NULL', [id]);
+  }
+
+  /** The giver has seen that the owner deleted the gift: remove it for good. */
+  async dismissDeleted(id, memberId) {
+    const { changes } = await this.db.run(
+      'DELETE FROM gifts WHERE id = ? AND reserved_by_user_id = ? AND deleted_at IS NOT NULL',
+      [id, memberId]
+    );
+    return changes === 1;
   }
 
   // State changes check the current state in the UPDATE itself, so of several
   // simultaneous requests only one can win. They return null when nothing changed.
+  // A reservation is managed with its secret code or by the member who made it.
 
-  async reserve(id, secretCode, reservedBy) {
+  async reserve(id, { secretCode, reservedBy, memberId }) {
     const { changes } = await this.db.run(
       `UPDATE gifts
-       SET reserved = ?, secret_code = ?, reserved_by = ?, reserved_at = CURRENT_TIMESTAMP, status = 'reserved'
-       WHERE id = ? AND reserved = ? AND COALESCE(status, 'available') = 'available'`,
-      [this._bool(true), secretCode, reservedBy || 'Аноним', id, this._bool(false)]
+       SET reserved = ?, secret_code = ?, reserved_by = ?, reserved_by_user_id = ?, reserved_at = CURRENT_TIMESTAMP, status = 'reserved'
+       WHERE id = ? AND reserved = ? AND COALESCE(status, 'available') = 'available' AND deleted_at IS NULL`,
+      [this._bool(true), secretCode ?? null, reservedBy || 'Аноним', memberId ?? null, id, this._bool(false)]
     );
     return changes === 1 ? this.findById(id) : null;
   }
 
-  async unreserve(id, secretCode) {
+  async unreserve(id, { secretCode, memberId }) {
     const { changes } = await this.db.run(
       `UPDATE gifts
-       SET reserved = ?, secret_code = NULL, reserved_by = NULL, reserved_at = NULL, status = 'available'
-       WHERE id = ? AND reserved = ? AND secret_code = ? AND status <> 'gifted'`,
-      [this._bool(false), id, this._bool(true), secretCode]
+       SET reserved = ?, secret_code = NULL, reserved_by = NULL, reserved_by_user_id = NULL, reserved_at = NULL, status = 'available'
+       WHERE id = ? AND reserved = ? AND (secret_code = ? OR reserved_by_user_id = ?) AND status <> 'gifted' AND deleted_at IS NULL`,
+      [this._bool(false), id, this._bool(true), secretCode ?? null, memberId ?? null]
     );
     return changes === 1 ? this.findById(id) : null;
   }
 
-  async markPurchased(id, secretCode) {
+  /** Link a reservation made earlier with a secret code to the member who knows the code. */
+  async claim(id, secretCode, memberId) {
     const { changes } = await this.db.run(
-      "UPDATE gifts SET status = 'purchased' WHERE id = ? AND reserved = ? AND secret_code = ? AND status <> 'gifted'",
-      [id, this._bool(true), secretCode]
+      `UPDATE gifts SET reserved_by_user_id = ?
+       WHERE id = ? AND reserved = ? AND secret_code = ? AND reserved_by_user_id IS NULL AND status <> 'gifted' AND deleted_at IS NULL`,
+      [memberId, id, this._bool(true), secretCode]
+    );
+    return changes === 1 ? this.findById(id) : null;
+  }
+
+  /** Gifts that a member reserved, with the owners of the wishlists. `deleted`: the owner has deleted it. */
+  async findReservedBy(memberId) {
+    const rows = await this.db.getAll(
+      `SELECT g.*, u.slug AS owner_slug, u.name AS owner_name, u.avatar_emoji AS owner_emoji
+       FROM gifts g JOIN users u ON u.id = g.user_id
+       WHERE g.reserved_by_user_id = ?
+       ORDER BY g.reserved_at DESC, g.id DESC`,
+      [memberId]
+    );
+    return rows.map(({ owner_slug, owner_name, owner_emoji, ...gift }) => ({
+      ...this.sanitizeGift(gift, memberId),
+      deleted: Boolean(gift.deleted_at),
+      owner: { slug: owner_slug, name: owner_name, avatar_emoji: owner_emoji }
+    }));
+  }
+
+  async markPurchased(id, { secretCode, memberId }) {
+    const { changes } = await this.db.run(
+      "UPDATE gifts SET status = 'purchased' WHERE id = ? AND reserved = ? AND (secret_code = ? OR reserved_by_user_id = ?) AND status <> 'gifted' AND deleted_at IS NULL",
+      [id, this._bool(true), secretCode ?? null, memberId ?? null]
     );
     return changes === 1 ? this.findById(id) : null;
   }
@@ -132,12 +181,12 @@ class GiftModel {
   }
 
   async markGifted(id) {
-    await this.db.run("UPDATE gifts SET status = 'gifted' WHERE id = ?", [id]);
+    await this.db.run("UPDATE gifts SET status = 'gifted' WHERE id = ? AND deleted_at IS NULL", [id]);
     return this.findById(id);
   }
 
   async countAll() {
-    const row = await this.db.getOne('SELECT COUNT(*) as count FROM gifts');
+    const row = await this.db.getOne('SELECT COUNT(*) as count FROM gifts WHERE deleted_at IS NULL');
     return Number(row?.count) || 0;
   }
 

@@ -176,6 +176,111 @@ for (const dialect of ['sqlite', 'postgres']) {
     assert.deepEqual([other.available_count, other.preview_images], [0, []]);
   });
 
+  test(`[${dialect}] members manage their reservations without a code, and only they see them`, options, async t => {
+    const app = await createApp(t, dialect);
+    const owner = await app.login('owner', 'owner-password');
+    const member = await app.login('guest', 'guest-password');
+    const { id } = await app.gift(owner);
+    const act = (action, token, body = {}, gift = id) =>
+      app.request('POST', `/api/users/owner/gifts/${gift}/${action}`, { body, token });
+    const mine = async token => (await app.request('GET', '/api/my/reservations', { token })).data;
+
+    assert.equal((await app.request('GET', '/api/my/reservations')).status, 401);
+    assert.equal((await act('reserve')).status, 400);
+    assert.equal((await act('reserve', owner)).status, 400);
+
+    const reserved = await act('reserve', member);
+    assert.equal(reserved.status, 200);
+    assert.equal(reserved.data.reserved_by_me, true);
+    const [listed] = await mine(member);
+    assert.equal(listed.id, id);
+    assert.deepEqual(listed.owner, { slug: 'owner', name: 'Owner', avatar_emoji: '🎁' });
+    assert.deepEqual(await mine(owner), []);
+
+    // Neither the owner nor guests may learn who reserved the gift.
+    for (const token of [owner, undefined]) {
+      const [gift] = (await app.request('GET', '/api/users/owner/gifts', { token })).data;
+      const single = (await app.request('GET', `/api/users/owner/gifts/${id}`, { token })).data;
+      for (const view of [gift, single]) {
+        assert.equal(view.status, 'reserved');
+        for (const key of ['reserved_by', 'reserved_by_user_id', 'reserved_by_me', 'secret_code']) {
+          assert.equal(key in view, false, key);
+        }
+      }
+    }
+    const edited = await app.request('PUT', `/api/users/owner/gifts/${id}`, { body: { name: 'New name' }, token: owner });
+    assert.equal('reserved_by_user_id' in edited.data, false);
+
+    assert.equal((await act('unreserve', undefined, { secret_code: 'guess' })).status, 403);
+    assert.equal((await act('unreserve', owner)).status, 400);
+    assert.equal((await act('purchased', member)).data.status, 'purchased');
+    const cancelled = await act('unreserve', member);
+    assert.equal(cancelled.data.status, 'available');
+    assert.equal('reserved_by_me' in cancelled.data, false);
+    assert.deepEqual(await mine(member), []);
+
+    // A gift that the owner has received stays in the giver's history.
+    await act('reserve', member);
+    await act('gifted', owner);
+    assert.equal((await mine(member))[0].status, 'gifted');
+    assert.equal((await act('unreserve', member)).data.code, 'GIFT_ARCHIVED');
+  });
+
+  test(`[${dialect}] a deleted gift stays only with the member who reserved it`, options, async t => {
+    const app = await createApp(t, dialect);
+    const owner = await app.login('owner', 'owner-password');
+    const member = await app.login('guest', 'guest-password');
+    const gifts = '/api/users/owner/gifts';
+    const mine = async () => (await app.request('GET', '/api/my/reservations', { token: member })).data;
+    const dismiss = (id, token) => app.request('DELETE', `/api/my/reservations/${id}`, { token });
+
+    const { id } = await app.gift(owner);
+    await app.request('POST', `${gifts}/${id}/reserve`, { body: {}, token: member });
+    assert.equal((await mine())[0].deleted, false);
+    assert.equal((await dismiss(id, member)).status, 404); // not deleted: must be cancelled instead
+    const plain = await app.gift(owner);
+    const byGuest = await app.gift(owner);
+    await app.request('POST', `${gifts}/${byGuest.id}/reserve`, { body: { secret_code: 'code' } });
+
+    // The owner gets the same answer whether or not somebody holds the gift.
+    for (const gift of [id, plain.id, byGuest.id]) {
+      const deleted = await app.request('DELETE', `${gifts}/${gift}`, { token: owner });
+      assert.deepEqual([deleted.status, deleted.data], [204, null]);
+      assert.equal((await app.request('DELETE', `${gifts}/${gift}`, { token: owner })).status, 404);
+    }
+    for (const token of [owner, member, undefined]) {
+      assert.deepEqual((await app.request('GET', gifts, { token })).data, []);
+      assert.equal((await app.request('GET', `${gifts}/${id}`, { token })).status, 404);
+    }
+    assert.equal((await app.request('GET', '/health')).data.database.gifts, 0);
+    assert.equal((await app.request('POST', `${gifts}/${id}/unreserve`, { body: {}, token: member })).status, 404);
+
+    const [kept, ...rest] = await mine();
+    assert.deepEqual([kept.id, kept.deleted, kept.owner.slug, rest.length], [id, true, 'owner', 0]);
+    assert.equal('deleted_at' in kept, false);
+    assert.equal((await dismiss(id)).status, 401);
+    assert.equal((await dismiss(id, owner)).status, 404);
+    assert.equal((await dismiss(id, member)).status, 204);
+    assert.deepEqual(await mine(), []);
+  });
+
+  test(`[${dialect}] a member claims a reservation made with a code`, options, async t => {
+    const app = await createApp(t, dialect);
+    const owner = await app.login('owner', 'owner-password');
+    const member = await app.login('guest', 'guest-password');
+    const { id } = await app.gift(owner);
+    const act = (action, token, body) => app.request('POST', `/api/users/owner/gifts/${id}/${action}`, { body, token });
+
+    assert.equal((await act('claim', member, { secret_code: 'code' })).data.code, 'NOT_RESERVED');
+    await act('reserve', undefined, { secret_code: 'code' });
+    assert.equal((await act('unreserve', member, {})).data.code, 'WRONG_SECRET_CODE');
+    assert.equal((await act('claim', undefined, { secret_code: 'code' })).status, 401);
+    assert.equal((await act('claim', owner, { secret_code: 'code' })).status, 403);
+    assert.equal((await act('claim', member, { secret_code: 'wrong' })).data.code, 'WRONG_SECRET_CODE');
+    assert.equal((await act('claim', member, { secret_code: 'code' })).data.reserved_by_me, true);
+    assert.equal((await act('unreserve', member, {})).data.status, 'available');
+  });
+
   test(`[${dialect}] only one of several simultaneous reservations wins`, options, async t => {
     const app = await createApp(t, dialect);
     const token = await app.login('owner', 'owner-password');

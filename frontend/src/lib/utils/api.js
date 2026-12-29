@@ -113,6 +113,21 @@ export async function purchaseUserGift(userSlug, giftId, data) {
   return post(`/api/users/${userSlug}/gifts/${giftId}/purchased`, data);
 }
 
+/** Link a reservation made with a secret code to the logged-in member. */
+export async function claimUserGift(userSlug, giftId, data) {
+  return post(`/api/users/${userSlug}/gifts/${giftId}/claim`, data);
+}
+
+/** Gifts reserved by the logged-in member, each with the `owner` of the wishlist. */
+export async function fetchReservations() {
+  return get('/api/my/reservations');
+}
+
+/** Remove a gift that its owner has deleted from the member's reservations. */
+export async function dismissReservation(giftId) {
+  return del(`/api/my/reservations/${giftId}`);
+}
+
 export async function giftUserGift(userSlug, giftId) {
   return post(`/api/users/${userSlug}/gifts/${giftId}/gifted`, {});
 }

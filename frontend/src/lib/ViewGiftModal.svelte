@@ -10,14 +10,18 @@
   export let gift;
   export let isOwner = false;
   export let isGuestReservationOwner = false;
+  /** A member who may link this reservation to their account by its secret code. */
+  export let canClaim = false;
 
   const dispatch = createEventDispatcher();
 
   let brokenImage = '';
 
   $: displayPrice = $formatPrice(gift);
-  $: statusLabel =
-    gift.status === 'reserved' && !isOwner
+  $: isDeleted = gift.deleted && gift.status !== 'gifted';
+  $: statusLabel = isDeleted
+    ? $t('status.deleted')
+    : gift.status === 'reserved' && !isOwner
       ? isGuestReservationOwner
         ? $t('status.reservedByYou')
         : $t('status.reservedByOther')
@@ -155,7 +159,7 @@
         {/if}
       </dl>
 
-      {#if gift.link || isOwner}
+      {#if gift.link || isOwner || gift.owner}
         <div
           class="divide-y divide-black/[0.08] overflow-hidden rounded-xl bg-white dark:divide-white/[0.10] dark:bg-white/[0.08]"
         >
@@ -166,6 +170,11 @@
             <button on:click={copyGiftLink} class={row}>
               <Icon name="link" />{$t('actions.copyLink')}
             </button>
+          {/if}
+          {#if gift.owner}
+            <a href={`#/${gift.owner.slug}`} on:click={() => dispatch('close')} class={row}>
+              <Icon name="gift" />{$t('users.wishlistOf', { name: gift.owner.name })}
+            </a>
           {/if}
           {#if isOwner}
             <button on:click={() => dispatch('edit')} class={row}>
@@ -191,9 +200,17 @@
       <div
         class="sticky bottom-0 z-20 flex flex-wrap gap-2 bg-ivory px-5 pb-5 pt-2 dark:bg-sheet-dark sm:px-7"
       >
-        {#if gift.status === 'available'}
+        {#if isDeleted}
+          <button on:click={() => dispatch('dismiss')} class={secondary}>
+            {$t('giving.dismiss')}
+          </button>
+        {:else if gift.status === 'available'}
           <button on:click={() => dispatch('reserve')} class={primary}>
             {$t('actions.reserve')}
+          </button>
+        {:else if canClaim}
+          <button on:click={() => dispatch('claim')} class={secondary}>
+            {$t('actions.claim')}
           </button>
         {:else}
           {#if gift.status === 'reserved'}

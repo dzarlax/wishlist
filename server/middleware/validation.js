@@ -65,13 +65,24 @@ const validateGiftUpdate = [
 
 const validateGiftId = [giftId(), checkValidation];
 
-const validateSecretCode = [giftId(), requiredText('secret_code', 100, 3), checkValidation];
+// Members manage their reservations by session, so only guests must send a code.
+// On their own wishlist an owner counts as a guest.
+function requireCodeFromGuests(req, res, next) {
+  const isMember = req.authUser && req.authUser.id !== req.wishlistUser.id;
+  if (!isMember && !req.body.secret_code) return res.status(400).json({ error: 'secret_code is required' });
+  next();
+}
+
+const validateSecretCode = [giftId(), requiredText('secret_code', 100, 3).optional(), checkValidation, requireCodeFromGuests];
+
+const validateClaim = [giftId(), requiredText('secret_code', 100, 3), checkValidation];
 
 const validateReserve = [
   giftId(),
-  requiredText('secret_code', 100, 3),
+  requiredText('secret_code', 100, 3).optional(),
   text('reserved_by', 100),
-  checkValidation
+  checkValidation,
+  requireCodeFromGuests
 ];
 
 const referenceFields = [
@@ -115,6 +126,7 @@ module.exports = {
   validateReserve,
   validateUnreserve: validateSecretCode,
   validatePurchased: validateSecretCode,
+  validateClaim,
   validateReferenceCreate,
   validateReferenceUpdate,
   validateProfile,

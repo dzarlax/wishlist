@@ -51,18 +51,19 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 - Gift create/update/delete/archive: the wishlist owner (`requireOwner`)
 - Invites, user access, categories and priorities: admins (`requireAdmin`)
 - AI parsing: login plus `can_use_ai`. It writes in `users.ai_language`; NULL means the interface language sent as `locale`
-- Reserve/unreserve/purchased: anonymous, authorized by the `secret_code` chosen when reserving
+- Reserve/unreserve/purchased: guests are authorized by the `secret_code` chosen when reserving, members by their session (`gifts.reserved_by_user_id`). On their own wishlist an owner counts as a guest. `claim` links a reservation made with a code to a member
 - The JWT carries `users.token_version`. Changing or resetting a password increments it, which revokes all earlier tokens
 - `USERS` only creates missing accounts at startup; it never overwrites changes made in the app
 
 **What the API must not reveal:**
-- `reserved_by` and `secret_code` are never returned (`Gift.sanitizeGift`): they would spoil the surprise
+- `reserved_by`, `reserved_by_user_id` and `secret_code` are never returned (`Gift.sanitizeGift`): they would spoil the surprise. Only the giver sees `reserved_by_me` and `GET /api/my/reservations`; pass the viewer's id to `sanitizeGift`
 - `GET /api/users` needs login; guests get one owner by `GET /api/users/:slug`, so a link does not reveal the other members
 - User routes return `User.publicUser` (id, slug, name, avatar_emoji), never email or access flags
 
 **Backend rules:**
 - `withAsyncErrors(app)` forwards rejected async handlers to the error handler. Express 4 does not do this, and an unhandled rejection stops the process
 - Validate every id and body field: PostgreSQL rejects values that SQLite accepts
+- A deleted gift that a member has reserved keeps its row with `deleted_at` until the giver dismisses it. Every other query must filter `deleted_at IS NULL`
 - Change reservation state only with conditional `UPDATE ... WHERE` statements (see `Gift.reserve`), not read-then-write
 - Errors are `{ error, code }` with an English message; the frontend translates `code` through `serverErrors.<CODE>`
 
@@ -97,7 +98,7 @@ Status transitions: `available` → `reserved` → `purchased` → `gifted` (arc
 ### Frontend Structure
 
 `frontend/src/App.svelte` holds the page state. In `frontend/src/lib/`:
-- `*Modal.svelte`, `GiftCard`, `HomePage` (guests), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
+- `*Modal.svelte`, `GiftCard`, `HomePage` (guests), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `GivingPage` (`#/my/giving`: gifts the member has reserved), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
 - `components/` - toasts, `Icon.svelte`
 - `stores/` - `auth.js` (token and current user), `theme.js`, `locale.js`, `toasts.js`
 - `locales/` - ru, en, sr; keep the same keys in all three
