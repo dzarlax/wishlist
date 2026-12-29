@@ -50,7 +50,8 @@
     "reservedByYou": "Вы забронировали",
     "reservedByOther": "Уже забронировано",
     "purchased": "Куплено",
-    "gifted": "Получено"
+    "gifted": "Получено",
+    "taken": "Занят"
   },
   "actions": {
     "reserve": "Забронировать",

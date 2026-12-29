@@ -23,11 +23,16 @@
   $: price = $formatPrice(gift);
   $: hasImage = Boolean(gift.image_url && !imageError);
   $: isAvailable = gift.status === 'available';
+  // Reserved and purchased look the same here; the gift dialog tells them apart.
   $: statusText = isAvailable
     ? ''
-    : gift.status === 'reserved'
-      ? $t(isGuestReservationOwner ? 'status.reservedByYou' : 'status.reservedByOther')
-      : $t(`status.${gift.status}`);
+    : gift.status === 'gifted'
+      ? $t('status.gifted')
+      : $t(
+          gift.status === 'reserved' && isGuestReservationOwner
+            ? 'status.reservedByYou'
+            : 'status.taken'
+        );
 
   async function copyGiftLink() {
     try {
@@ -77,7 +82,11 @@
       >
       <span class="mt-0.5 text-sm text-black/60 dark:text-white/60 sm:mt-1">
         {#if statusText}
-          <span class="font-medium">{statusText}</span>
+          <span
+            class="my-0.5 inline-flex items-center gap-1 rounded-full bg-graphite py-0.5 pl-1.5 pr-2.5 text-[13px] font-medium text-white dark:bg-white/[0.85] dark:text-graphite"
+          >
+            <Icon name="check" size={14} />{statusText}
+          </span>
         {:else}
           <span class={priority === 'hot' ? 'font-medium text-accent-600 dark:text-accent-300' : ''}
             >{$t(`priorities.${priority}`)}</span

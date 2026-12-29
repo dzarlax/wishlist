@@ -50,7 +50,8 @@
     "reservedByYou": "You reserved it",
     "reservedByOther": "Already reserved",
     "purchased": "Purchased",
-    "gifted": "Received"
+    "gifted": "Received",
+    "taken": "Taken"
   },
   "actions": {
     "reserve": "Reserve",

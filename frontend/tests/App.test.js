@@ -104,6 +104,21 @@ describe('App', () => {
     expect(container.textContent).not.toContain('Owner login');
   });
 
+  it('marks reserved and purchased gifts as taken', async () => {
+    window.location.hash = '#/alexey';
+    locale.set('en');
+    mockApi({
+      gifts: ['available', 'reserved', 'purchased'].map((status, id) => ({
+        id,
+        name: status,
+        status,
+        created_at: '2026-01-01',
+      })),
+    });
+    const { findAllByText } = render(App);
+    expect(await findAllByText('Taken')).toHaveLength(2);
+  });
+
   it('offers to reset filters when nothing matches', async () => {
     window.location.hash = '#/alexey';
     locale.set('en');

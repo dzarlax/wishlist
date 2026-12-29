@@ -50,7 +50,8 @@
     "reservedByYou": "Vi ste rezervisali",
     "reservedByOther": "Već rezervisano",
     "purchased": "Kupljeno",
-    "gifted": "Dobijeno"
+    "gifted": "Dobijeno",
+    "taken": "Zauzeto"
   },
   "actions": {
     "reserve": "Rezerviši",
