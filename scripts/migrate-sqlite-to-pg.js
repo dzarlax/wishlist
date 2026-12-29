@@ -22,6 +22,9 @@ const TABLES = [
   { name: 'currency_rates', key: 'currency', replace: true },
   { name: 'users', key: 'id' },
   { name: 'gifts', key: 'id' },
+  { name: 'gift_images', key: 'hash' },
+  { name: 'gift_participants', key: 'gift_id' },
+  { name: 'holidays', key: 'id' },
   { name: 'invites', key: 'id' }
 ];
 

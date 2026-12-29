@@ -18,13 +18,14 @@
   };
 
   // A gift the owner already has is history, even if they have deleted it since.
-  function groupOf({ status, deleted }) {
+  function groupOf({ status, deleted, joint, reserved_by_me }) {
     if (status === 'gifted') return 'given';
     if (deleted) return 'deleted';
-    return status === 'purchased' ? 'toGive' : 'toBuy';
+    if (status === 'purchased') return 'toGive';
+    return joint?.joined && !reserved_by_me ? 'joined' : 'toBuy';
   }
 
-  $: groups = ['deleted', 'toBuy', 'toGive', 'given']
+  $: groups = ['deleted', 'toBuy', 'joined', 'toGive', 'given']
     .map((key) => ({ key, gifts: reservations.filter((gift) => groupOf(gift) === key) }))
     .filter((group) => group.gifts.length > 0);
 </script>
@@ -61,6 +62,7 @@
         <ul class="mt-3 overflow-hidden rounded-xl bg-white dark:bg-sheet-dark sm:rounded-2xl">
           {#each group.gifts as gift (gift.id)}
             {@const price = $formatPrice(gift)}
+            {@const image = gift.image_copy_url || gift.image_url}
             <li
               class="flex items-center border-b border-black/[0.08] last:border-b-0 dark:border-white/[0.10]"
             >
@@ -70,12 +72,12 @@
                 aria-label={$t('giftCard.viewDetails', { name: gift.name })}
                 class="flex min-h-[76px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-black/[0.03] active:bg-black/[0.06] dark:hover:bg-white/[0.04] dark:active:bg-white/[0.08] sm:gap-4"
               >
-                {#if gift.image_url && !brokenImages[gift.id]}
+                {#if image && !brokenImages[gift.id]}
                   <span
                     class="gift-picture h-14 w-14 shrink-0 overflow-hidden rounded-lg sm:h-16 sm:w-16"
                   >
                     <img
-                      src={gift.image_url}
+                      src={image}
                       alt=""
                       loading="lazy"
                       on:error={() => (brokenImages = { ...brokenImages, [gift.id]: true })}
@@ -101,6 +103,11 @@
                     <span
                       class="mt-0.5 block text-sm tabular-nums text-graphite dark:text-dark-text"
                       >{price}</span
+                    >
+                  {/if}
+                  {#if gift.joint}
+                    <span class="mt-0.5 block text-sm text-black/60 dark:text-white/60"
+                      >{$t('joint.count', { count: gift.joint.count })}</span
                     >
                   {/if}
                 </span>

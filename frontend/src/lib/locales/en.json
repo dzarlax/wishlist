@@ -176,16 +176,10 @@
   "settings": {
     "title": "Settings",
     "categories": "Categories",
-    "categoriesDescription": "Gift groups shown to guests and the wishlist owner.",
     "priorities": "Priorities",
-    "prioritiesDescription": "Importance labels used to sort wishlist items.",
     "profile": "Profile",
-    "profileDescription": "Email, AI language and password of the current wishlist owner.",
-    "adminDescription": "Invites, AI access, and user permissions.",
-    "sortOrder": "Sort order",
     "translations": "Translations",
     "add": "Add",
-    "empty": "No items",
     "changePassword": "Change password",
     "currentPassword": "Current password",
     "newPassword": "New password",
@@ -200,9 +194,21 @@
     "code": "Code",
     "moveUp": "Move up: {name}",
     "moveDown": "Move down: {name}",
-    "codeAndNameRequired": "Enter a code and a Russian name",
     "nameToTranslateRequired": "Fill in at least one name",
-    "translationsFilled": "Translations filled"
+    "translationsFilled": "Translations filled",
+    "nameAndEmoji": "Name and emoji",
+    "name": "Name",
+    "emoji": "Emoji",
+    "chooseEmoji": "Choose {emoji}",
+    "notSet": "Not set",
+    "password": "Password",
+    "shared": "For all members",
+    "back": "Back",
+    "newItem": "New item",
+    "codeHint": "Latin letters and digits. The code cannot be changed later.",
+    "itemName": "Name",
+    "fillTranslations": "Fill in translations",
+    "deleteConfirm": "Delete \"{name}\" for all members? The gifts will stay."
   },
   "auth": {
     "login": "Login",
@@ -253,7 +259,6 @@
     "resetLinkReady": "Copy this one-time link and share it with the user. It expires in 30 minutes.",
     "resetLinkConfirmation": "Create a password reset link for /{slug}? This replaces any previous reset link for this user.",
     "closeCredentialForm": "Close",
-    "title": "Admin",
     "createInvite": "Create invite",
     "nameHint": "Name",
     "aiAccess": "AI access",
@@ -263,11 +268,19 @@
     "inviteCreated": "Invite created",
     "inviteRevoked": "Invite revoked",
     "accessUpdated": "Access updated",
-    "users": "Users",
+    "users": "Members",
     "invites": "Invites",
     "invite": "Invite",
-    "expires": "expires",
-    "revoke": "Revoke"
+    "revoke": "Revoke",
+    "adminRights": "Administrator rights",
+    "inviteLink": "Invite link",
+    "sentInvites": "Created invites",
+    "inviteStatus": {
+      "active": "Valid until {date}",
+      "used": "Used",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    }
   },
   "language": {
     "switch": "Переключить на русский",
@@ -496,7 +509,9 @@
     "EMAIL_IN_USE": "This email is already in use.",
     "ALREADY_EXISTS": "This already exists.",
     "SESSION_EXPIRED": "Your session has expired. Please log in again.",
-    "NETWORK": "Could not reach the server."
+    "NETWORK": "Could not reach the server.",
+    "JOINT_CLOSED": "Nobody can join this gift any more.",
+    "TOO_MANY_HOLIDAYS": "You can add up to 20 dates."
   },
   "giving": {
     "title": "I'm giving",
@@ -513,6 +528,47 @@
     "deleted": "Deleted by the owner",
     "deletedHint": "The owner removed these gifts from the wishlist. They do not know that you reserved them.",
     "dismiss": "Remove from the list",
-    "countDeleted": "Deleted by the owner: {count}"
+    "countDeleted": "Deleted by the owner: {count}",
+    "joined": "Chipping in",
+    "countJoined": "Chipping in for gifts: {count}"
+  },
+  "holidays": {
+    "title": "Upcoming holidays",
+    "birthday": "Birthday",
+    "giftChosen": "Gift chosen",
+    "noGift": "No gift chosen",
+    "addToCalendar": "Add all to calendar",
+    "addOwn": "Add your birthday",
+    "mine": "My holidays",
+    "mineHint": "Other members see the date on the home page and can add it to their calendar. Guests with a link do not see it.",
+    "kind": "Holiday",
+    "other": "Other",
+    "name": "Name",
+    "namePlaceholder": "For example: name day",
+    "day": "Day",
+    "month": "Month",
+    "add": "Add date",
+    "remove": "Delete: {name}",
+    "addAnother": "Add another date"
+  },
+  "joint": {
+    "title": "Joint gift",
+    "collecting": "Joint gift",
+    "youJoined": "You're chipping in",
+    "count": "People: {count}",
+    "share": "{price} each",
+    "shareWithYou": "{price} each with you",
+    "you": "you",
+    "buys": "Buys it",
+    "join": "Chip in",
+    "leave": "Leave the joint gift",
+    "reserve": "Give jointly",
+    "offer": "Let others chip in",
+    "stop": "Stop inviting others",
+    "opened": "The gift is yours. Other members can now chip in.",
+    "joinedToast": "You're in! The gift is on the \"I'm giving\" page.",
+    "leftToast": "You have left the joint gift.",
+    "stopped": "Nobody else can join now.",
+    "handedOver": "You have left. Another member buys the gift now."
   }
 }

@@ -118,6 +118,32 @@ export async function claimUserGift(userSlug, giftId, data) {
   return post(`/api/users/${userSlug}/gifts/${giftId}/claim`, data);
 }
 
+/** Let other members join a gift that this member has reserved, or stop that. */
+export async function setUserGiftJoint(userSlug, giftId, open) {
+  return put(`/api/users/${userSlug}/gifts/${giftId}/joint`, { open });
+}
+
+export async function joinUserGift(userSlug, giftId) {
+  return post(`/api/users/${userSlug}/gifts/${giftId}/join`, {});
+}
+
+export async function leaveUserGift(userSlug, giftId) {
+  return post(`/api/users/${userSlug}/gifts/${giftId}/leave`, {});
+}
+
+/** Yearly dates of the logged-in member. */
+export async function fetchHolidays() {
+  return get('/api/my/holidays');
+}
+
+export async function createHoliday(data) {
+  return post('/api/my/holidays', data);
+}
+
+export async function deleteHoliday(id) {
+  return del(`/api/my/holidays/${id}`);
+}
+
 /** Gifts reserved by the logged-in member, each with the `owner` of the wishlist. */
 export async function fetchReservations() {
   return get('/api/my/reservations');

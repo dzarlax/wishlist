@@ -16,6 +16,8 @@ const {
   validateReserve,
   validateUnreserve,
   validateClaim,
+  validateHoliday,
+  validateJoint,
   validatePurchased,
   validateReferenceCreate,
   validateReferenceUpdate,
@@ -23,6 +25,8 @@ const {
 } = require('./server/middleware/validation');
 const { generateToken, extractAuth, loadCurrentUser, requireAuth, requireOwner } = require('./server/middleware/auth');
 const GiftModel = require('./server/models/Gift');
+const GiftImageModel = require('./server/models/GiftImage');
+const HolidayModel = require('./server/models/Holiday');
 const UserModel = require('./server/models/User');
 const InviteModel = require('./server/models/Invite');
 const CategoryModel = require('./server/models/Category');
@@ -35,6 +39,7 @@ const { jsonBody, jsonBodyErrorHandler } = require('./server/middleware/jsonBody
 const { translateText, languageNames } = require('./server/utils/translate');
 const { createOidcAuth } = require('./server/auth/oidc');
 const { safeRequestUrl } = require('./server/utils/request-logging');
+const { createImageCopies } = require('./server/utils/imageCopies');
 const { withAsyncErrors, databaseClientError } = require('./server/utils/errors');
 const { isValidNewPassword, PASSWORD_LENGTH_ERROR } = require('./server/utils/password');
 
@@ -49,7 +54,8 @@ const staticDir = ['public', 'frontend/dist']
   .find(dir => fs.existsSync(path.join(dir, 'index.html'))) || path.join(__dirname, 'public');
 
 let db;
-let Gift, User, Invite, Category, Priority;
+let Gift, GiftImage, Holiday, User, Invite, Category, Priority;
+let imageCopies;
 let oidcAuth = null;
 const startTime = Date.now();
 
@@ -64,6 +70,9 @@ async function initDB() {
 
   // Initialize models
   Gift = new GiftModel(db);
+  GiftImage = new GiftImageModel(db);
+  Holiday = new HolidayModel(db);
+  imageCopies = createImageCopies(GiftImage);
   User = new UserModel(db);
   Invite = new InviteModel(db);
   Category = new CategoryModel(db);
@@ -617,9 +626,9 @@ app.post('/api/auth/change-password', requireAuth, passwordChangeLimiter, async 
 
 // Members only: guests open a single wishlist by its link and must not see the others.
 app.get('/api/users', requireAuth, async (req, res) => {
-  const [users, summaries] = await Promise.all([User.findAll(), Gift.summarizeByUser()]);
+  const [users, summaries, holidays] = await Promise.all([User.findAll(), Gift.summarizeByUser(), Holiday.findAllByUser()]);
   const empty = { available_count: 0, preview_images: [] };
-  res.json(users.map(u => ({ ...User.publicUser(u), ...(summaries.get(u.id) || empty) })));
+  res.json(users.map(u => ({ ...User.publicUser(u), ...(summaries.get(u.id) || empty), holidays: holidays.get(u.id) || [] })));
 });
 
 app.get('/api/users/:slug', resolveUser, (req, res) => {
@@ -694,8 +703,30 @@ const viewerId = req => req.authUser?.id ?? null;
 /** The member who may hold a reservation here: owners do not reserve their own gifts. */
 const memberId = req => (viewerId(req) === req.wishlistUser.id ? null : viewerId(req));
 
+async function sendGift(req, res, gift) {
+  const [presented] = await Gift.present([gift], viewerId(req));
+  res.json(presented);
+}
+
 app.get('/api/my/reservations', requireAuth, async (req, res) => {
   res.json(await Gift.findReservedBy(req.authUser.id));
+});
+
+app.get('/api/my/holidays', requireAuth, async (req, res) => {
+  res.json(await Holiday.findByUser(req.authUser.id));
+});
+
+app.post('/api/my/holidays', requireAuth, validateHoliday, async (req, res) => {
+  const { title, month, day } = req.body;
+  const holiday = await Holiday.create(req.authUser.id, { title, month, day });
+  if (!holiday) return res.status(400).json({ error: 'Too many dates', code: 'TOO_MANY_HOLIDAYS' });
+  res.status(201).json(holiday);
+});
+
+app.delete('/api/my/holidays/:id', requireAuth, validateGiftId, async (req, res) => {
+  const deleted = await Holiday.delete(parseInt(req.params.id), req.authUser.id);
+  if (!deleted) return res.status(404).json({ error: 'Not found' });
+  res.status(204).send();
 });
 
 // Only for gifts that the owner has deleted; other reservations are cancelled.
@@ -706,8 +737,7 @@ app.delete('/api/my/reservations/:id', requireAuth, validateGiftId, async (req, 
 });
 
 app.get('/api/users/:slug/gifts', resolveUser, async (req, res) => {
-  const gifts = (await Gift.findAll(req.wishlistUser.id)).map(g => Gift.sanitizeGift(g, viewerId(req)));
-  res.json(gifts);
+  res.json(await Gift.present(await Gift.findAll(req.wishlistUser.id), viewerId(req)));
 });
 
 app.get('/api/users/:slug/gifts/:id', resolveUser, validateGiftId, async (req, res) => {
@@ -715,11 +745,12 @@ app.get('/api/users/:slug/gifts/:id', resolveUser, validateGiftId, async (req, r
   if (!gift || gift.user_id !== req.wishlistUser.id) {
     return res.status(404).json({ error: 'Not found' });
   }
-  res.json(Gift.sanitizeGift(gift, viewerId(req)));
+  await sendGift(req, res, gift);
 });
 
 app.post('/api/users/:slug/gifts', resolveUser, requireOwner, validateGiftCreate, async (req, res) => {
   const gift = await Gift.create({ ...req.body, user_id: req.wishlistUser.id });
+  if (config.imageCopies) imageCopies.add(gift.image_url);
   res.json(Gift.sanitizeGift(gift));
 });
 
@@ -730,6 +761,7 @@ app.put('/api/users/:slug/gifts/:id', resolveUser, requireOwner, validateGiftUpd
     return res.status(404).json({ error: 'Not found' });
   }
   const updated = await Gift.update(id, req.body);
+  if (config.imageCopies && req.body.image_url) imageCopies.add(updated?.image_url);
   res.json(Gift.sanitizeGift(updated));
 });
 
@@ -753,7 +785,7 @@ function sendReservationConflict(res, gift, secretCode) {
 }
 
 app.post('/api/users/:slug/gifts/:id/reserve', reservationLimiter, resolveUser, validateReserve, async (req, res) => {
-  const { secret_code, reserved_by } = req.body;
+  const { secret_code, reserved_by, joint } = req.body;
   const id = parseInt(req.params.id);
 
   const gift = await Gift.findById(id);
@@ -761,9 +793,9 @@ app.post('/api/users/:slug/gifts/:id/reserve', reservationLimiter, resolveUser, 
     return res.status(404).json({ error: 'Not found' });
   }
 
-  const updated = await Gift.reserve(id, { secretCode: secret_code, reservedBy: reserved_by, memberId: memberId(req) });
+  const updated = await Gift.reserve(id, { secretCode: secret_code, reservedBy: reserved_by, memberId: memberId(req), joint: joint === true });
   if (!updated) return sendReservationConflict(res, await Gift.findById(id));
-  res.json(Gift.sanitizeGift(updated, viewerId(req)));
+  await sendGift(req, res, updated);
 });
 
 app.post('/api/users/:slug/gifts/:id/unreserve', reservationLimiter, resolveUser, validateUnreserve, async (req, res) => {
@@ -777,7 +809,7 @@ app.post('/api/users/:slug/gifts/:id/unreserve', reservationLimiter, resolveUser
 
   const updated = await Gift.unreserve(id, { secretCode: secret_code, memberId: memberId(req) });
   if (!updated) return sendReservationConflict(res, await Gift.findById(id), secret_code || '');
-  res.json(Gift.sanitizeGift(updated, viewerId(req)));
+  await sendGift(req, res, updated);
 });
 
 app.post('/api/users/:slug/gifts/:id/purchased', reservationLimiter, resolveUser, validatePurchased, async (req, res) => {
@@ -791,7 +823,7 @@ app.post('/api/users/:slug/gifts/:id/purchased', reservationLimiter, resolveUser
 
   const updated = await Gift.markPurchased(id, { secretCode: secret_code, memberId: memberId(req) });
   if (!updated) return sendReservationConflict(res, await Gift.findById(id), secret_code || '');
-  res.json(Gift.sanitizeGift(updated, viewerId(req)));
+  await sendGift(req, res, updated);
 });
 
 app.post('/api/users/:slug/gifts/:id/claim', reservationLimiter, resolveUser, requireAuth, validateClaim, async (req, res) => {
@@ -806,7 +838,34 @@ app.post('/api/users/:slug/gifts/:id/claim', reservationLimiter, resolveUser, re
 
   const updated = await Gift.claim(id, secret_code, memberId(req));
   if (!updated) return sendReservationConflict(res, await Gift.findById(id), secret_code);
-  res.json(Gift.sanitizeGift(updated, viewerId(req)));
+  await sendGift(req, res, updated);
+});
+
+// Joint gifts are for members only, and the owner of the wishlist learns nothing about them.
+async function resolveJointGift(req, res, next) {
+  if (memberId(req) === null) return res.status(403).json({ error: 'This is your own wishlist' });
+  req.gift = await Gift.findById(parseInt(req.params.id));
+  if (!req.gift || req.gift.user_id !== req.wishlistUser.id) return res.status(404).json({ error: 'Not found' });
+  next();
+}
+const jointRoute = [reservationLimiter, resolveUser, requireAuth];
+
+app.put('/api/users/:slug/gifts/:id/joint', jointRoute, validateJoint, resolveJointGift, async (req, res) => {
+  const updated = await Gift.setJoint(req.gift.id, memberId(req), req.body.open);
+  if (!updated) return res.status(409).json({ error: 'Not your reservation', code: 'NOT_RESERVED' });
+  await sendGift(req, res, updated);
+});
+
+app.post('/api/users/:slug/gifts/:id/join', jointRoute, validateGiftId, resolveJointGift, async (req, res) => {
+  const updated = await Gift.join(req.gift.id, memberId(req));
+  if (!updated) return res.status(409).json({ error: 'Nobody can join this gift now', code: 'JOINT_CLOSED' });
+  await sendGift(req, res, updated);
+});
+
+app.post('/api/users/:slug/gifts/:id/leave', jointRoute, validateGiftId, resolveJointGift, async (req, res) => {
+  const updated = await Gift.leave(req.gift.id, memberId(req));
+  if (!updated) return res.status(409).json({ error: 'You do not take part in this gift', code: 'NOT_RESERVED' });
+  await sendGift(req, res, updated);
 });
 
 app.post('/api/users/:slug/gifts/:id/gifted', resolveUser, requireOwner, validateGiftId, async (req, res) => {
@@ -820,6 +879,16 @@ app.post('/api/users/:slug/gifts/:id/gifted', resolveUser, requireOwner, validat
 
   const updated = await Gift.markGifted(id);
   res.json(Gift.sanitizeGift(updated));
+});
+
+// The address contains the hash of the source URL, so a copy never changes.
+app.get('/api/images/:hash', async (req, res) => {
+  const data = /^[0-9a-f]{64}$/.test(req.params.hash) && await GiftImage.findData(req.params.hash);
+  if (!data) return res.status(404).json({ error: 'Not found' });
+  res.set({
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff'
+  }).type('image/webp').send(data);
 });
 
 // ==================== METADATA & AI ====================
@@ -976,6 +1045,7 @@ async function startServer() {
   const onListening = () => {
     const address = server.address();
     console.log(`🎁 Wishlist app running on http://localhost:${address.port}`);
+    if (config.imageCopies) imageCopies.start();
   };
   const testHost = process.env.NODE_ENV === 'test' && process.env.WISHLIST_TEST_HOST;
   const server = testHost ? app.listen(PORT, testHost, onListening) : app.listen(PORT, onListening);

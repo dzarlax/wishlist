@@ -120,8 +120,9 @@ it('moves focus into a dialog, keeps Tab inside and gives focus back', async () 
 it('Escape leaves category editing first and closes settings second', async () => {
   auth.setSession('t', user(true));
   const onClose = vi.fn();
-  const { container, findByTitle } = render(SettingsModal, { events: { close: onClose } });
-  await fireEvent.click(await findByTitle('Edit'));
+  const { container, findByText } = render(SettingsModal, { events: { close: onClose } });
+  await fireEvent.click(await findByText('Categories'));
+  await fireEvent.click(await findByText('Home'));
   const input = container.querySelector('[role=dialog] input');
   await fireEvent.keyDown(input, { key: 'Escape' });
   expect(onClose).not.toHaveBeenCalled();
@@ -132,7 +133,7 @@ it('Escape leaves category editing first and closes settings second', async () =
 it('offers shared categories and priorities to admins only', async () => {
   auth.setSession('t', user(false));
   const { container } = render(SettingsModal);
-  await waitFor(() => expect(container.textContent).toContain('Profile'));
+  await waitFor(() => expect(container.textContent).toContain('Name and emoji'));
   expect(container.textContent).not.toContain('Categories');
   expect(container.textContent).not.toContain('Priorities');
 });
@@ -145,14 +146,62 @@ it('saves the AI language without touching the interface language', async () => 
     if (path.includes('/auth/profile')) saved = body.ai_language;
     return path.includes('/auth/') ? [200, me()] : null;
   };
-  const { container } = render(SettingsModal);
-  const select = await waitFor(() => container.querySelector('#profile-ai-language'));
-  expect(select.value).toBe('');
-  await fireEvent.change(select, { target: { value: 'sr' } });
-  await waitFor(() => expect(select.disabled).toBe(false));
+  const { container, findByText } = render(SettingsModal);
+  await fireEvent.click(await findByText('AI autofill language'));
+  const chosen = () => container.querySelector('input[name=ai-language]:checked');
+  expect(chosen().value).toBe('');
+  await fireEvent.click(container.querySelector('input[value=sr]'));
+  await waitFor(() => expect(container.querySelector('fieldset').disabled).toBe(false));
   expect(sent('PUT')[0].body).toEqual({ ai_language: 'sr' });
-  expect(select.value).toBe('sr');
+  expect(chosen().value).toBe('sr');
   expect(localStorage.getItem('locale')).toBe('en');
+});
+
+it('changes the name and emoji in the profile', async () => {
+  let me = user(false);
+  auth.setSession('t', me);
+  respond = (path, body) => {
+    if (path.includes('/auth/profile')) me = { ...me, ...body };
+    return path.includes('/auth/') ? [200, me] : null;
+  };
+  const onUpdated = vi.fn();
+  const { container, getByLabelText, getByText } = render(SettingsModal, {
+    events: { updated: onUpdated },
+  });
+  await fireEvent.click(getByText('Name and emoji', { selector: 'nav span' }));
+  await fireEvent.input(container.querySelector('#profile-name'), { target: { value: ' B ' } });
+  await fireEvent.click(getByLabelText('Choose 🐱'));
+  await fireEvent.click(getByText('Save'));
+  await waitFor(() => expect(onUpdated).toHaveBeenCalled());
+  expect(sent('PUT')[0].body).toEqual({ name: 'B', avatar_emoji: '🐱' });
+});
+
+it('deletes a category only after a confirmation', async () => {
+  auth.setSession('t', user(true));
+  const { findByText, getByText } = render(SettingsModal);
+  await fireEvent.click(await findByText('Categories'));
+  await fireEvent.click(await findByText('Home'));
+  await fireEvent.click(getByText('Delete'));
+  expect(sent('DELETE')).toHaveLength(0);
+  await fireEvent.click(getByText('Cancel'));
+  await fireEvent.click(getByText('Delete'));
+  await fireEvent.click(getByText('Delete'));
+  await waitFor(() => expect(sent('DELETE')[0]?.path).toBe('/api/categories/home'));
+});
+
+it('moves a category even when the neighbours have the same number', async () => {
+  auth.setSession('t', user(true));
+  const items = ['a', 'b', 'c'].map((code) => ({ code, name: code, name_ru: code, sort_order: 0 }));
+  respond = (path) => (path.includes('/api/categories?') ? [200, items] : null);
+  const { findByText, findByLabelText } = render(SettingsModal);
+  await fireEvent.click(await findByText('Categories'));
+  await fireEvent.click(await findByLabelText('Move up: c'));
+  await waitFor(() => expect(sent('PUT')).toHaveLength(3));
+  expect(sent('PUT').map(({ path, body }) => [path.at(-1), body.sort_order])).toEqual([
+    ['a', 1],
+    ['c', 2],
+    ['b', 3],
+  ]);
 });
 
 it('switches to the new token after a password change', async () => {

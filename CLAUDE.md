@@ -57,6 +57,8 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 
 **What the API must not reveal:**
 - `reserved_by`, `reserved_by_user_id` and `secret_code` are never returned (`Gift.sanitizeGift`): they would spoil the surprise. Only the giver sees `reserved_by_me` and `GET /api/my/reservations`; pass the viewer's id to `sanitizeGift`
+- Joint gifts (`gifts.joint`, `gift_participants`): only members other than the owner get `joint`, names only those who take part. A logged-out owner is a guest, so guests get nothing either. Return gifts to members with `Gift.present`, not `sanitizeGift`
+- Holidays are returned to members only (`GET /api/users`), never by `GET /api/users/:slug`
 - `GET /api/users` needs login; guests get one owner by `GET /api/users/:slug`, so a link does not reveal the other members
 - User routes return `User.publicUser` (id, slug, name, avatar_emoji), never email or access flags
 
@@ -65,6 +67,7 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 - Validate every id and body field: PostgreSQL rejects values that SQLite accepts
 - A deleted gift that a member has reserved keeps its row with `deleted_at` until the giver dismisses it. Every other query must filter `deleted_at IS NULL`
 - Change reservation state only with conditional `UPDATE ... WHERE` statements (see `Gift.reserve`), not read-then-write
+- The organizer of a joint gift is `reserved_by_user_id`. When they leave, the first participant takes over (`handOver`). Change participants in a transaction that starts with `lockGift`
 - Errors are `{ error, code }` with an English message; the frontend translates `code` through `serverErrors.<CODE>`
 
 **AI-Powered Gift Parsing:**
@@ -75,7 +78,7 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 - Automatic priority detection from sentiment phrases
 - Image extraction from product URLs via meta tags
 
-**Database Schema:** tables `users`, `gifts` (`user_id`), `invites`, `categories`, `priorities`, `currency_rates`. See `server/migrations/`.
+**Database Schema:** tables `users`, `gifts` (`user_id`), `gift_images`, `gift_participants`, `holidays`, `invites`, `categories`, `priorities`, `currency_rates`. See `server/migrations/`.
 
 Priority codes: `hot` (🔥 Очень хочу) > `medium` (⭐ Было бы здорово) > `low` (💭 Просто мечта)
 
@@ -99,8 +102,10 @@ Status transitions: `available` → `reserved` → `purchased` → `gifted` (arc
 
 `frontend/src/App.svelte` holds the page state. In `frontend/src/lib/`:
 - `*Modal.svelte`, `GiftCard`, `HomePage` (guests), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `GivingPage` (`#/my/giving`: gifts the member has reserved), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
+- `HolidayList` (upcoming holidays on the logged-in home, calendar file)
+- `SettingsModal` (list of sections, navigation) and `settings/` - one component per section, shared classes in `styles.js`. Phones show the list or one section, wider screens both. A section opens an item through `bind:detail`; a choice saves at once, text has a Save button, deleting shared items asks first
 - `components/` - toasts, `Icon.svelte`
-- `stores/` - `auth.js` (token and current user), `theme.js`, `locale.js`, `toasts.js`
+- `stores/` - `auth.js` (token and current user), `theme.js`, `locale.js`, `toasts.js`, `references.js` (`$categoryName`, `$priorityName`: names from the settings, not from `$t`)
 - `locales/` - ru, en, sr; keep the same keys in all three
 - `utils/` - `api.js` (API client), `price.js` (price text parsing), `modal.js` (keyboard helpers), `i18n.js`, design tokens
 
@@ -113,9 +118,9 @@ Modals use Svelte event dispatchers for parent communication.
 - `auth/oidc.js` - generic OIDC flow
 - `db/` - database selection and adapters
 - `middleware/` - `auth.js` (JWT), `access.js` (admin/AI), `validation.js`, `rateLimiter.js`
-- `models/` - `Gift.js`, `User.js`, `Invite.js`
+- `models/` - `Gift.js`, `GiftImage.js`, `Holiday.js`, `User.js`, `Invite.js`
 - `migrations/` - numbered migrations and `migrationManager.js`
-- `utils/` - `errors.js`, `password.js`, `client-ip.js`, `metadata.js`, `publicFetch.js` (SSRF-safe fetch), `translate.js`
+- `utils/` - `errors.js`, `password.js`, `client-ip.js`, `metadata.js`, `publicFetch.js` (SSRF-safe fetch), `imageCopies.js` (background copies of gift pictures, stored as WebP in `gift_images`), `translate.js`
 
 **API Endpoints:** listed in README.md; gift routes are under `/api/users/:slug/gifts`.
 
@@ -241,6 +246,8 @@ Dark mode is configured via CSS using `@variant` directive in `frontend/src/app.
 This enables class-based dark mode where the `dark` class on `<html>` element activates `dark:` modifiers.
 
 **Theme Store (`lib/stores/theme.js`):**
+- The class also sets `color-scheme` in `app.css`: without it phones in the dark mode darken the light theme themselves
+- An inline script in `index.html` repeats the initial choice before the first paint
 - Persists to `localStorage` key `theme`
 - Values: `'dark'` or `'light'`
 - Automatically applies/removes `dark` class on `document.documentElement`
@@ -283,6 +290,7 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - Multi-language support: Use `$t()` for all UI text
 - No emoji as decoration: use `components/Icon.svelte`. Emoji are user content only (avatars, category settings)
 - One action color, `accent-*` in `app.css`. No gradients, card borders or shadows; only floating layers use `shadow-raised`
+- Show `gift.image_copy_url || gift.image_url`: the app's copy, or the shop's address until there is one. Forms edit `image_url`
 - Wrap gift pictures in `.gift-picture`: it replaces their white background in the dark theme
 - Unavailable gifts are muted and have a "Taken" badge, the same for reserved and purchased; `ViewGiftModal` shows the exact status
 - Phones (below `sm`): gifts are rows of one list and their actions are in `ViewGiftModal`; dialogs (`.modal-backdrop`, `transition:sheet`), menus and filters (`.bottom-sheet`) slide from the bottom; touch targets are at least 44px. From `sm` up: a grid of cards
@@ -315,6 +323,7 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - `DATABASE_URL` - PostgreSQL; without it SQLite at `WISHLIST_DB_PATH`
 - `APP_URL` - Public address (invite links, SSO callback, CORS)
 - `TRUSTED_PROXIES`, `SSRF_*`, `OIDC_*` - See README.md
+- `IMAGE_COPIES` - `false` stops copying gift pictures (default: on; off in tests)
 - `GEMINI_MODEL` - Gemini model to use (default: `gemini-2.5-flash`)
 - `ALLOWED_ORIGINS` - Comma-separated list of allowed CORS origins
 - `NODE_ENV` - Environment mode (`development` or `production`)

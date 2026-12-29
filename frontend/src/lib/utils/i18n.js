@@ -118,3 +118,28 @@ export const formatDate = derived(locale, ($locale) => (dateString) => {
     day: 'numeric',
   }).format(date);
 });
+
+/** Day and month without a year, for yearly dates. */
+export const formatDayMonth = derived(
+  locale,
+  ($locale) => (date) =>
+    new Intl.DateTimeFormat(intlLocales[$locale] || 'en-US', {
+      month: 'long',
+      day: 'numeric',
+    }).format(date)
+);
+
+/** "today", "tomorrow", "in 12 days" */
+export const formatDaysLeft = derived(
+  locale,
+  ($locale) => (days) =>
+    new Intl.RelativeTimeFormat(intlLocales[$locale] || 'en-US', { numeric: 'auto' }).format(
+      days,
+      'day'
+    )
+);
+
+export const monthNames = derived(locale, ($locale) => {
+  const format = new Intl.DateTimeFormat(intlLocales[$locale] || 'en-US', { month: 'long' });
+  return Array.from({ length: 12 }, (_, month) => format.format(new Date(2024, month, 1)));
+});

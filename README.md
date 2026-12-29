@@ -330,6 +330,9 @@ Get all wishlist owners: `id`, `slug`, `name`, `avatar_emoji`, `available_count`
 ### GET /api/users/:slug
 Get one wishlist owner by address, with `id`, `slug`, `name`, `avatar_emoji`. Public: guests open wishlists by link.
 
+### GET /api/images/:hash
+The app's own copy of a gift picture (WebP, at most 1000 px). Gifts have its address in `image_copy_url`, or `null` while there is no copy; `image_url` stays the original address. Pictures are copied in the background when a gift is saved, and missing ones at startup and every 12 hours, up to 5 attempts. Copies are stored in the database. `IMAGE_COPIES=false` turns copying off.
+
 ### GET /api/users/:slug/gifts
 Get all gifts for a wishlist owner (sorted by priority).
 
@@ -353,6 +356,21 @@ Add a new gift. Requires authenticated owner access.
 **Category codes:** `electronics`, `home`, `accessories`, `education`, `games`, `clothing`, `sports`, `creativity`
 
 **Priority codes:** `hot`, `medium`, `low`
+
+### Holidays
+- `GET /api/my/holidays` - the member's own yearly dates
+- `POST /api/my/holidays` - `{ "title": "Name day", "month": 5, "day": 7 }`; without `title` it is a birthday. Up to 20 dates
+- `DELETE /api/my/holidays/:id`
+
+Other members see them in `GET /api/users` (`holidays`). Guests do not. The home page can save all dates as a calendar file with a reminder two weeks before; dates added later need a new file.
+
+### Joint gifts
+For members only. The wishlist owner and guests see an ordinary reserved gift.
+- `POST /api/users/:slug/gifts/:id/reserve` with `{ "joint": true }` - reserve and let others join
+- `PUT /api/users/:slug/gifts/:id/joint` - `{ "open": true }` or `false`; for the member who reserved the gift
+- `POST /api/users/:slug/gifts/:id/join` and `/leave`
+
+When the organizer cancels, the first participant becomes the organizer. The price is divided equally.
 
 ### GET /api/my/reservations
 Gifts reserved by the logged-in member, each with the `owner` of the wishlist. `deleted` means that the owner has deleted the gift. Requires login.

@@ -55,6 +55,9 @@ const config = {
   appUrl: process.env.APP_URL || 'http://localhost:3000',
 
   // Gemini API
+  // Keep own copies of gift pictures. Tests do not use the network unless they ask to.
+  imageCopies: process.env.NODE_ENV === 'test' ? process.env.IMAGE_COPIES === 'true' : process.env.IMAGE_COPIES !== 'false',
+
   geminiApiKey: process.env.GEMINI_API_KEY || null,
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
 

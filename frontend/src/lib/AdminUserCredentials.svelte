@@ -3,12 +3,11 @@
   import { createPasswordResetLink, updateAdminUserEmail } from './utils/api.js';
   import { toasts } from './stores/toasts.js';
   import { t } from './utils/i18n.js';
+  import { field, label, primary, secondary } from './settings/styles.js';
 
   export let user: { id: number; slug: string; email?: string | null };
 
   const dispatch = createEventDispatcher<{ updated: { id: number; email: string } }>();
-  const actionClass =
-    'font-medium text-accent-700 underline decoration-accent-700/60 underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:text-accent-300 dark:decoration-accent-300/60 dark:hover:text-accent-200';
   let action: 'email' | 'reset' | null = null;
   let email = '';
   let busy = false;
@@ -57,10 +56,10 @@
   }
 </script>
 
-<div class="flex w-full flex-wrap gap-x-4 gap-y-2 text-sm">
+<div class="flex w-full flex-wrap gap-2">
   <button
     type="button"
-    class={actionClass}
+    class={secondary}
     disabled={busy}
     aria-expanded={action === 'email'}
     on:click={() => open('email')}
@@ -69,7 +68,7 @@
   </button>
   <button
     type="button"
-    class={actionClass}
+    class={secondary}
     disabled={busy}
     aria-expanded={action === 'reset'}
     on:click={() => open('reset')}
@@ -80,24 +79,22 @@
 
 {#if action}
   <form
-    class="w-full space-y-3 border-t border-black/10 pt-3 text-sm text-graphite dark:border-white/10 dark:text-dark-text"
+    class="mt-6 w-full space-y-3 text-graphite dark:text-dark-text"
     on:submit|preventDefault={submit}
   >
     {#if action === 'email'}
-      <label for={`admin-email-${user.id}`} class="block font-medium">{$t('settings.email')}</label>
+      <label for={`admin-email-${user.id}`} class={label}>{$t('settings.email')}</label>
       <input
         id={`admin-email-${user.id}`}
         type="email"
         required
         bind:value={email}
         disabled={busy}
-        class="w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-graphite dark:border-white/30 dark:bg-dark-bg dark:text-dark-text"
+        class={field}
       />
     {:else if link}
       <p role="status">{$t('admin.resetLinkReady')}</p>
-      <label for={`admin-reset-link-${user.id}`} class="block font-medium"
-        >{$t('admin.resetLink')}</label
-      >
+      <label for={`admin-reset-link-${user.id}`} class={label}>{$t('admin.resetLink')}</label>
       <input
         id={`admin-reset-link-${user.id}`}
         type="text"
@@ -106,7 +103,7 @@
         autocomplete="off"
         spellcheck="false"
         bind:this={linkInput}
-        class="w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-graphite dark:border-white/30 dark:bg-dark-bg dark:text-dark-text"
+        class={field}
       />
     {:else}
       <p>{$t('admin.resetLinkConfirmation', { slug: user.slug })}</p>
@@ -114,21 +111,13 @@
     {#if errorKey}
       <p role="alert" class="text-red-700 dark:text-red-300">{$t(errorKey)}</p>
     {/if}
-    <div class="flex flex-wrap items-center gap-3">
+    <div class="flex flex-wrap items-center gap-2">
       {#if link}
-        <button
-          type="button"
-          class="rounded-lg bg-accent-600 px-3 py-2 text-white"
-          on:click={copyLink}
-        >
+        <button type="button" class={primary} on:click={copyLink}>
           {$t('admin.copyLink')}
         </button>
       {:else}
-        <button
-          type="submit"
-          disabled={busy}
-          class="rounded-lg bg-accent-600 px-3 py-2 text-white disabled:opacity-50"
-        >
+        <button type="submit" disabled={busy} class={primary}>
           {busy
             ? $t('app.loading')
             : action === 'email'
@@ -136,7 +125,7 @@
               : $t('admin.createResetLink')}
         </button>
       {/if}
-      <button type="button" class={actionClass} disabled={busy} on:click={() => open(null)}>
+      <button type="button" class={secondary} disabled={busy} on:click={() => open(null)}>
         {$t('admin.closeCredentialForm')}
       </button>
     </div>

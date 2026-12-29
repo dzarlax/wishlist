@@ -3,6 +3,7 @@
   import { toasts } from './stores/toasts.js';
   import { t, formatPrice } from './utils/i18n.js';
   import { copyText } from './utils/clipboard.js';
+  import { categoryName, priorityName } from './stores/references.js';
   import Icon from './components/Icon.svelte';
 
   export let gift;
@@ -19,23 +20,33 @@
   const menuItem =
     'flex w-full items-center gap-3 px-4 py-2.5 text-left text-graphite transition-colors hover:bg-black/[0.04] dark:text-dark-text dark:hover:bg-white/[0.06]';
 
-  let imageError = false;
+  let brokenImage = '';
 
   $: priority = gift.priority_code || 'medium';
   $: price = $formatPrice(gift);
-  $: hasImage = Boolean(gift.image_url && !imageError);
+  // The app's own copy; the shop's address until there is one.
+  $: image = gift.image_copy_url || gift.image_url;
+  $: hasImage = Boolean(image && image !== brokenImage);
   $: isAvailable = gift.status === 'available';
+  // A joint gift is still open to other members.
+  $: canJoin = Boolean(gift.joint?.open && !gift.joint.joined);
+  $: isParticipant = Boolean(gift.joint?.joined && !gift.reserved_by_me);
+  $: isActive = isAvailable || canJoin;
   // Reserved and purchased look the same to others; the gift dialog tells them apart.
   $: statusText = isAvailable
     ? ''
     : gift.status === 'gifted'
       ? $t('status.gifted')
       : $t(
-          gift.status === 'reserved' && isGuestReservationOwner
-            ? 'status.reservedByYou'
-            : gift.status === 'purchased' && gift.reserved_by_me
-              ? 'status.purchased'
-              : 'status.taken'
+          canJoin
+            ? 'joint.collecting'
+            : isParticipant
+              ? 'joint.youJoined'
+              : gift.status === 'reserved' && isGuestReservationOwner
+                ? 'status.reservedByYou'
+                : gift.status === 'purchased' && gift.reserved_by_me
+                  ? 'status.purchased'
+                  : 'status.taken'
         );
 
   async function copyGiftLink() {
@@ -50,7 +61,7 @@
 
 <!-- A list row on phones (actions are in the sheet that opens on tap), a card from sm up. -->
 <article
-  class="relative flex h-full flex-col bg-white dark:bg-sheet-dark sm:rounded-2xl {isAvailable
+  class="relative flex h-full flex-col bg-white dark:bg-sheet-dark sm:rounded-2xl {isActive
     ? ''
     : 'text-black/60 dark:text-white/60'}"
 >
@@ -64,13 +75,13 @@
       <span
         class="gift-picture h-14 w-14 shrink-0 overflow-hidden rounded-lg sm:w-full sm:rounded-b-none sm:rounded-t-2xl {isLarge
           ? 'sm:h-56'
-          : 'sm:h-40'} {isAvailable ? '' : 'opacity-60 grayscale'}"
+          : 'sm:h-40'} {isActive ? '' : 'opacity-60 grayscale'}"
       >
         <img
-          src={gift.image_url}
+          src={image}
           alt=""
           loading="lazy"
-          on:error={() => (imageError = true)}
+          on:error={() => (brokenImage = image)}
           class="h-full w-full object-cover sm:object-contain"
         />
       </span>
@@ -86,22 +97,22 @@
       <span
         class="line-clamp-2 break-words leading-snug sm:line-clamp-none sm:font-semibold {isLarge
           ? 'sm:text-xl'
-          : ''} {isAvailable ? 'text-graphite dark:text-dark-text' : ''}">{gift.name}</span
+          : ''} {isActive ? 'text-graphite dark:text-dark-text' : ''}">{gift.name}</span
       >
       <span class="mt-0.5 text-sm text-black/60 dark:text-white/60 sm:mt-1">
         {#if statusText}
           <span
             class="my-0.5 inline-flex items-center gap-1 rounded-full bg-graphite py-0.5 pl-1.5 pr-2.5 text-[13px] font-medium text-white dark:bg-white/[0.85] dark:text-graphite"
           >
-            <Icon name="check" size={14} />{statusText}
+            <Icon name={gift.joint ? 'people' : 'check'} size={14} />{statusText}
           </span>
         {:else}
           <span class={priority === 'hot' ? 'font-medium text-accent-600 dark:text-accent-300' : ''}
-            >{$t(`priorities.${priority}`)}</span
+            >{$priorityName(priority)}</span
           >
         {/if}
         {#if gift.category_code}
-          <span class="hidden sm:block">{$t(`categories.${gift.category_code}`)}</span>
+          <span class="hidden sm:block">{$categoryName(gift.category_code)}</span>
         {/if}
       </span>
       {#if gift.description}
@@ -112,7 +123,7 @@
       {/if}
       {#if price}
         <span
-          class="mt-0.5 text-sm tabular-nums sm:hidden {isAvailable
+          class="mt-0.5 text-sm tabular-nums sm:hidden {isActive
             ? 'text-graphite dark:text-dark-text'
             : ''}">{price}</span
         >
@@ -127,7 +138,7 @@
     <div class="flex min-h-10 items-center justify-between gap-3">
       <span
         class={price
-          ? `text-lg font-semibold tabular-nums ${isAvailable ? 'text-graphite dark:text-dark-text' : ''}`
+          ? `text-lg font-semibold tabular-nums ${isActive ? 'text-graphite dark:text-dark-text' : ''}`
           : 'text-sm text-black/60 dark:text-white/60'}>{price || $t('giftCard.noPrice')}</span
       >
 
@@ -187,6 +198,17 @@
             class="h-10 rounded-full bg-accent-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400"
           >
             {$t('actions.reserve')}
+          </button>
+        {:else if canJoin}
+          <button
+            on:click={() => dispatch('join')}
+            class="h-10 rounded-full bg-accent-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400"
+          >
+            {$t('joint.join')}
+          </button>
+        {:else if isParticipant}
+          <button on:click={() => dispatch('leave')} class={secondaryButton}>
+            {$t('joint.leave')}
           </button>
         {:else if canClaim}
           <button on:click={() => dispatch('claim')} class={secondaryButton}>
