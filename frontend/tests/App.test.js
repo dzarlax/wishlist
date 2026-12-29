@@ -66,10 +66,9 @@ describe('App', () => {
     const { container } = render(App);
 
     await waitFor(() => {
-      expect(container.textContent).toContain('Gifts without guessing or duplicates');
-      expect(container.textContent).toContain('So gifting is easier');
-      expect(container.textContent).toContain('Three steps from wish to celebration');
-      expect(container.textContent).toContain('How to get access');
+      expect(container.textContent).toContain('Gifts they will be happy to get');
+      expect(container.textContent).toContain('Tap a gift to reserve it');
+      expect(container.textContent).toContain('How it works');
       expect(container.textContent).not.toContain('Whose wishlist?');
       expect(container.textContent).not.toContain('/alexey');
     });
@@ -389,6 +388,57 @@ describe('App', () => {
     expect(cards.find((text) => text.includes('Trip'))).toContain('Travel');
   });
 
+  describe('way back', () => {
+    beforeEach(() => window.scrollTo.mockClear());
+    const go = async (action, hash) => {
+      action();
+      await waitFor(() => expect(window.location.hash).toBe(hash));
+    };
+    const start = async (hash) => {
+      window.history.pushState(null, '', hash);
+      auth.setSession('test-token', users[0]);
+      const fetchApi = global.fetch;
+      global.fetch = vi.fn((url, options) =>
+        String(url) === '/api/auth/me' ? jsonResponse(users[0]) : fetchApi(url, options)
+      );
+      return render(App);
+    };
+    const back = (view) => view.findByRole('button', { name: 'All wishlists' });
+    afterEach(() => auth.logout());
+
+    it('leads members to the list from a wishlist opened by its address', async () => {
+      const view = await start('/#/alexey');
+      await back(view);
+      await waitFor(() => expect(window.history.state).toEqual({ toHome: 1 }));
+      expect(window.location.hash).toBe('#/alexey');
+      await go(() => window.history.back(), '');
+      await view.findByText('Whose wishlist?');
+    });
+
+    it('does not put the closed wishlist under the list', async () => {
+      const view = await start('/');
+      await view.findByText('Whose wishlist?');
+      await go(() => (window.location.hash = '#/alexey'), '#/alexey');
+      await waitFor(() => expect(window.scrollTo).toHaveBeenCalledWith(0, 0));
+      const { length } = window.history;
+      const button = await back(view);
+      await go(() => fireEvent.click(button), '');
+      // The wishlist is ahead now, not behind.
+      expect(window.history.length).toBe(length);
+      await go(() => window.history.forward(), '#/alexey');
+    });
+
+    it('leaves the history of guests alone', async () => {
+      window.history.pushState(null, '', '/#/alexey');
+      const view = render(App);
+      await view.findByText(/Alexey/);
+      const { length } = window.history;
+      await new Promise((resolve) => setTimeout(resolve, 100)); // several frames
+      expect(window.history.length).toBe(length);
+      expect(window.history.state?.toHome ?? null).toBeNull();
+    });
+  });
+
   it('forgets the list of members after logout', async () => {
     auth.setSession('test-token', users[0]);
     const fetchApi = global.fetch;
@@ -406,7 +456,7 @@ describe('App', () => {
     locale.set('en');
     const { findByText, container } = render(App);
     await findByText('Wishlist not found');
-    expect(container.textContent).not.toContain('Owner login');
+    expect(container.textContent).not.toContain('Get an invite');
   });
 
   it('marks reserved and purchased gifts as taken', async () => {
@@ -424,15 +474,42 @@ describe('App', () => {
     expect(await findAllByText('Taken')).toHaveLength(2);
   });
 
+  it('wraps taken gifts, and hides the filters while there are few gifts', async () => {
+    window.location.hash = '#/alexey';
+    locale.set('en');
+    mockApi({
+      gifts: ['available', 'reserved'].map((status, i) => ({
+        id: i + 1,
+        name: `Gift ${status}`,
+        status,
+        created_at: '2026-01-01',
+      })),
+    });
+    const { findByText, queryByLabelText } = render(App);
+    await findByText('1 of 2 free');
+    expect(queryByLabelText('Filter gifts...')).toBeNull();
+    const isWrapped = (name) =>
+      !document.querySelector(`[aria-label="View details: ${name}"] .wrap`).matches('.open');
+    expect(isWrapped('Gift available')).toBe(false);
+    expect(isWrapped('Gift reserved')).toBe(true);
+  });
+
   it('offers to reset filters when nothing matches', async () => {
     window.location.hash = '#/alexey';
     locale.set('en');
-    mockApi({ gifts: [{ id: 1, name: 'Lamp', status: 'available', created_at: '2026-01-01' }] });
-    const { findByText, findByLabelText, container } = render(App);
+    mockApi({
+      gifts: ['Lamp', 'Book', 'Chair', 'Cup', 'Bag', 'Ball', 'Pen'].map((name, i) => ({
+        id: i + 1,
+        name,
+        status: 'available',
+        created_at: '2026-01-01',
+      })),
+    });
+    const { findByText, findByLabelText, getAllByText, container } = render(App);
     await findByText('Lamp');
     await fireEvent.input(await findByLabelText('Filter gifts...'), { target: { value: 'zzz' } });
     await findByText('Nothing found');
-    await fireEvent.click(await findByText('Reset filters'));
+    await fireEvent.click(getAllByText('Reset filters')[0]);
     await findByText('Lamp');
     expect(container.textContent).not.toContain('Nothing found');
     expect(document.documentElement.lang).toBe('en');
@@ -442,10 +519,10 @@ describe('App', () => {
     const { container, getByRole } = render(App);
 
     await waitFor(() => {
-      expect(container.textContent).toContain('How to get access');
+      expect(container.textContent).toContain('How it works');
     });
 
-    await fireEvent.click(getByRole('button', { name: /^owner login$/i }));
+    await fireEvent.click(getByRole('button', { name: /^log in$/i }));
 
     await waitFor(() => {
       expect(container.querySelector('#wishlist-address')).toBeTruthy();
@@ -459,10 +536,10 @@ describe('App', () => {
     const { container, getByRole } = render(App);
 
     await waitFor(() => {
-      expect(container.textContent).toContain('How to get access');
+      expect(container.textContent).toContain('How it works');
     });
 
-    await fireEvent.click(getByRole('button', { name: /^owner login$/i }));
+    await fireEvent.click(getByRole('button', { name: /^log in$/i }));
     await fireEvent.input(container.querySelector('#wishlist-address'), {
       target: { value: 'alexey' },
     });

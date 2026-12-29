@@ -101,13 +101,13 @@ Status transitions: `available` → `reserved` → `purchased` → `gifted` (arc
 ### Frontend Structure
 
 `frontend/src/App.svelte` holds the page state. In `frontend/src/lib/`:
-- `*Modal.svelte`, `GiftCard`, `HomePage` (guests), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `GivingPage` (`#/my/giving`: gifts the member has reserved), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
+- `*Modal.svelte`, `GiftCard`, `HomePage` (guests; `GiftShelf` is a try-out of a reservation: a tapped gift gets wrapped), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `GivingPage` (`#/my/giving`: gifts the member has reserved), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
 - `HolidayList` (upcoming holidays on the logged-in home, calendar file)
 - `SettingsModal` (list of sections, navigation) and `settings/` - one component per section, shared classes in `styles.js`. Phones show the list or one section, wider screens both. A section opens an item through `bind:detail`; a choice saves at once, text has a Save button, deleting shared items asks first
 - `components/` - toasts, `Icon.svelte`
 - `stores/` - `auth.js` (token and current user), `theme.js`, `locale.js`, `toasts.js`, `references.js` (`$categoryName`, `$priorityName`: names from the settings, not from `$t`)
 - `locales/` - ru, en, sr; keep the same keys in all three
-- `utils/` - `api.js` (API client), `price.js` (price text parsing), `modal.js` (keyboard helpers), `i18n.js`, design tokens
+- `utils/` - `api.js` (API client), `pageHistory.js` (keeps the home page below other pages in the history: use `goHome`, do not push it again), `price.js` (price text parsing), `modal.js` (keyboard helpers), `i18n.js`, design tokens
 
 Modals use Svelte event dispatchers for parent communication.
 
@@ -292,6 +292,7 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - One action color, `accent-*` in `app.css`. No gradients, card borders or shadows; only floating layers use `shadow-raised`
 - Show `gift.image_copy_url || gift.image_url`: the app's copy, or the shop's address until there is one. Forms edit `image_url`
 - Wrap gift pictures in `.gift-picture`: it replaces their white background in the dark theme
+- A taken gift is shown wrapped (`GiftWrap`), a gift without a picture gets a drawing by category (`GiftDrawing`). Keep the gift list on the page while reloading it: the paper folds over the changed gift
 - Unavailable gifts are muted and have a "Taken" badge, the same for reserved and purchased; `ViewGiftModal` shows the exact status
 - Phones (below `sm`): gifts are rows of one list and their actions are in `ViewGiftModal`; dialogs (`.modal-backdrop`, `transition:sheet`), menus and filters (`.bottom-sheet`) slide from the bottom; touch targets are at least 44px. From `sm` up: a grid of cards
 - **Toast Notifications**: Use `toasts.success()`, `toasts.error()`, `toasts.info()` for user feedback

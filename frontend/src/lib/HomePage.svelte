@@ -1,6 +1,7 @@
 <script>
   import { createEventDispatcher } from 'svelte';
   import { fade } from 'svelte/transition';
+  import GiftShelf from './GiftShelf.svelte';
   import Icon from './components/Icon.svelte';
   import { t } from './utils/i18n.js';
   import { dialogFocus, sheet } from './utils/modal.js';
@@ -8,52 +9,7 @@
   const dispatch = createEventDispatcher();
   let showInviteInfo = false;
 
-  const reasonCards = [
-    {
-      title: 'users.privateHome.reasons.noDuplicates.title',
-      body: 'users.privateHome.reasons.noDuplicates.body',
-    },
-    {
-      title: 'users.privateHome.reasons.secret.title',
-      body: 'users.privateHome.reasons.secret.body',
-    },
-    {
-      title: 'users.privateHome.reasons.simple.title',
-      body: 'users.privateHome.reasons.simple.body',
-    },
-  ];
-
-  const steps = [
-    {
-      title: 'users.privateHome.steps.open.title',
-      body: 'users.privateHome.steps.open.body',
-    },
-    {
-      title: 'users.privateHome.steps.reserve.title',
-      body: 'users.privateHome.steps.reserve.body',
-    },
-    {
-      title: 'users.privateHome.steps.celebrate.title',
-      body: 'users.privateHome.steps.celebrate.body',
-    },
-  ];
-
-  const previewGifts = [
-    {
-      title: 'users.privateHome.mockup.gift1.title',
-      status: 'users.privateHome.mockup.available',
-    },
-    {
-      title: 'users.privateHome.mockup.gift2.title',
-      status: 'users.privateHome.mockup.reserved',
-    },
-    {
-      title: 'users.privateHome.mockup.gift3.title',
-      status: 'users.privateHome.mockup.purchased',
-    },
-  ];
-
-  const currentYear = new Date().getFullYear();
+  const steps = ['collect', 'share', 'celebrate'];
 
   function openLogin() {
     showInviteInfo = false;
@@ -86,39 +42,25 @@
       <p class="mt-4 leading-relaxed text-black/65 dark:text-white/65 sm:text-lg">
         {$t('users.privateHome.subtitle')}
       </p>
-      <div class="mt-7 flex flex-col gap-3 sm:flex-row">
+      <div class="mt-7 flex flex-wrap gap-2 sm:gap-3">
         <button
           type="button"
           on:click={openLogin}
-          class="h-12 rounded-full bg-accent-600 px-6 font-semibold text-white transition-colors hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400"
+          class="h-12 rounded-full bg-accent-600 px-5 sm:px-6 font-semibold text-white transition-colors hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400"
         >
           {$t('users.privateHome.cta.login')}
         </button>
         <button
           type="button"
           on:click={openInviteInfo}
-          class="h-12 rounded-full bg-black/[0.06] px-6 font-medium text-graphite transition-colors hover:bg-black/[0.10] dark:bg-white/[0.12] dark:text-dark-text dark:hover:bg-white/[0.18]"
+          class="h-12 rounded-full bg-black/[0.06] px-5 sm:px-6 font-medium text-graphite transition-colors hover:bg-black/[0.10] dark:bg-white/[0.12] dark:text-dark-text dark:hover:bg-white/[0.18]"
         >
           {$t('users.privateHome.cta.invite')}
         </button>
       </div>
     </div>
 
-    <figure>
-      <figcaption class="mb-2 px-4 text-sm text-black/60 dark:text-white/60">
-        {$t('users.privateHome.mockup.label')}
-      </figcaption>
-      <ul
-        class="divide-y divide-black/[0.08] rounded-xl bg-white px-4 dark:divide-white/[0.10] dark:bg-sheet-dark"
-      >
-        {#each previewGifts as gift (gift.title)}
-          <li class="flex min-h-16 items-center justify-between gap-4 py-3">
-            <span class="min-w-0 text-graphite dark:text-dark-text">{$t(gift.title)}</span>
-            <span class="shrink-0 text-sm text-black/60 dark:text-white/60">{$t(gift.status)}</span>
-          </li>
-        {/each}
-      </ul>
-    </figure>
+    <GiftShelf />
   </section>
 
   <section class="px-1">
@@ -126,52 +68,18 @@
       {$t('users.privateHome.how.title')}
     </h2>
     <ol class="mt-5 grid gap-6 sm:grid-cols-3 sm:gap-8">
-      {#each steps as step, index (step.title)}
+      {#each steps as step, index (step)}
         <li>
           <h3 class="font-semibold text-graphite dark:text-dark-text">
-            {index + 1}. {$t(step.title)}
+            {index + 1}. {$t(`users.privateHome.steps.${step}.title`)}
           </h3>
-          <p class="mt-1 leading-relaxed text-black/65 dark:text-white/65">{$t(step.body)}</p>
+          <p class="mt-1 leading-relaxed text-black/65 dark:text-white/65">
+            {$t(`users.privateHome.steps.${step}.body`)}
+          </p>
         </li>
       {/each}
     </ol>
   </section>
-
-  <section class="px-1">
-    <h2 class="text-2xl font-bold text-graphite dark:text-dark-text">
-      {$t('users.privateHome.why.title')}
-    </h2>
-    <dl class="mt-5 grid gap-6 sm:grid-cols-3 sm:gap-8">
-      {#each reasonCards as reason (reason.title)}
-        <div>
-          <dt class="font-semibold text-graphite dark:text-dark-text">{$t(reason.title)}</dt>
-          <dd class="mt-1 leading-relaxed text-black/65 dark:text-white/65">{$t(reason.body)}</dd>
-        </div>
-      {/each}
-    </dl>
-  </section>
-
-  <section class="px-1">
-    <h2 class="text-2xl font-bold text-graphite dark:text-dark-text">
-      {$t('users.privateHome.access.title')}
-    </h2>
-    <dl class="mt-5 grid gap-6 sm:grid-cols-2 sm:gap-8">
-      {#each ['owner', 'guest'] as role (role)}
-        <div>
-          <dt class="font-semibold text-graphite dark:text-dark-text">
-            {$t(`users.privateHome.access.${role}Title`)}
-          </dt>
-          <dd class="mt-1 leading-relaxed text-black/65 dark:text-white/65">
-            {$t(`users.privateHome.access.${role}Body`)}
-          </dd>
-        </div>
-      {/each}
-    </dl>
-  </section>
-
-  <footer class="px-1 text-sm text-black/60 dark:text-white/60">
-    {$t('users.privateHome.footer.tagline', { year: currentYear })}
-  </footer>
 </div>
 
 {#if showInviteInfo}

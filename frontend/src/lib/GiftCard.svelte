@@ -5,6 +5,8 @@
   import { copyText } from './utils/clipboard.js';
   import { categoryName, priorityName } from './stores/references.js';
   import Icon from './components/Icon.svelte';
+  import GiftDrawing, { drawingFor } from './GiftDrawing.svelte';
+  import GiftWrap from './GiftWrap.svelte';
 
   export let gift;
   export let isLarge = false;
@@ -32,6 +34,7 @@
   $: canJoin = Boolean(gift.joint?.open && !gift.joint.joined);
   $: isParticipant = Boolean(gift.joint?.joined && !gift.reserved_by_me);
   $: isActive = isAvailable || canJoin;
+  $: isWrapped = !isActive && gift.status !== 'gifted';
   // Reserved and purchased look the same to others; the gift dialog tells them apart.
   $: statusText = isAvailable
     ? ''
@@ -71,12 +74,14 @@
     aria-label={$t('giftCard.viewDetails', { name: gift.name })}
     class="flex min-h-[76px] flex-1 items-center gap-3 px-4 py-3 text-left transition-colors active:bg-black/[0.05] dark:active:bg-white/[0.06] sm:flex-col sm:items-stretch sm:gap-0 sm:rounded-2xl sm:p-0 sm:active:bg-transparent"
   >
-    {#if hasImage}
-      <span
-        class="gift-picture h-14 w-14 shrink-0 overflow-hidden rounded-lg sm:w-full sm:rounded-b-none sm:rounded-t-2xl {isLarge
-          ? 'sm:h-56'
-          : 'sm:h-40'} {isActive ? '' : 'opacity-60 grayscale'}"
-      >
+    <span
+      class="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg sm:w-full sm:rounded-b-none sm:rounded-t-2xl {isLarge
+        ? 'sm:h-56'
+        : 'sm:h-40'} {hasImage
+        ? 'gift-picture'
+        : 'flex items-end justify-center bg-black/[0.04] dark:bg-white/[0.06]'}"
+    >
+      {#if hasImage}
         <img
           src={image}
           alt=""
@@ -84,14 +89,13 @@
           on:error={() => (brokenImage = image)}
           class="h-full w-full object-cover sm:object-contain"
         />
-      </span>
-    {:else}
-      <span
-        class="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-black/[0.04] text-black/40 dark:bg-white/[0.08] dark:text-white/50 sm:hidden"
-      >
-        <Icon name="gift" size={24} />
-      </span>
-    {/if}
+      {:else}
+        <svg viewBox="0 0 100 100" class="mb-[12%] h-[70%] sm:mb-5" aria-hidden="true">
+          <GiftDrawing name={drawingFor(gift.category_code)} />
+        </svg>
+      {/if}
+      <GiftWrap id={gift.id} wrapped={isWrapped} />
+    </span>
 
     <span class="flex min-w-0 flex-1 flex-col sm:p-5">
       <span
@@ -135,60 +139,62 @@
   </button>
 
   <div class="hidden px-5 pb-5 sm:block">
-    <div class="flex min-h-10 items-center justify-between gap-3">
-      <span
-        class={price
-          ? `text-lg font-semibold tabular-nums ${isActive ? 'text-graphite dark:text-dark-text' : ''}`
-          : 'text-sm text-black/60 dark:text-white/60'}>{price || $t('giftCard.noPrice')}</span
-      >
-
-      {#if isOwner}
-        <details class="owner-card-menu relative shrink-0">
-          <summary
-            class="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full text-graphite transition-colors hover:bg-black/[0.05] dark:text-dark-text dark:hover:bg-white/[0.10]"
-            title={$t('filters.more')}
-            aria-label={$t('filters.more')}
-          >
-            <Icon name="more" />
-          </summary>
-          <div
-            class="absolute bottom-11 right-0 z-20 w-56 overflow-hidden rounded-xl bg-white py-1 text-sm shadow-raised dark:bg-[#2c2c2e]"
-          >
-            {#if gift.link}
-              <a href={gift.link} target="_blank" rel="noopener noreferrer" class={menuItem}>
-                <Icon name="open" size={18} />{$t('actions.openLink')}
-              </a>
-              <button on:click={copyGiftLink} class={menuItem}>
-                <Icon name="link" size={18} />{$t('actions.copyLink')}
-              </button>
-            {/if}
-            <button on:click={() => dispatch('edit')} class={menuItem}>
-              <Icon name="edit" size={18} />{$t('actions.edit')}
-            </button>
-            {#if gift.status !== 'gifted'}
-              <button on:click={() => dispatch('gifted')} class={menuItem}>
-                <Icon name="check" size={18} />{$t('actions.markGifted')}
-              </button>
-            {/if}
-            <button
-              on:click={() => dispatch('delete')}
-              class="flex w-full items-center gap-3 px-4 py-2.5 text-left text-red-700 transition-colors hover:bg-red-500/10 dark:text-red-300"
-            >
-              <Icon name="trash" size={18} />{$t('actions.delete')}
-            </button>
-          </div>
-        </details>
-      {:else if gift.link}
-        <a
-          href={gift.link}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex h-10 shrink-0 items-center gap-1.5 text-sm font-medium text-accent-600 hover:underline dark:text-accent-300"
+    {#if price || isOwner || gift.link}
+      <div class="flex min-h-10 items-center justify-between gap-3">
+        <span
+          class="text-lg font-semibold tabular-nums {isActive
+            ? 'text-graphite dark:text-dark-text'
+            : ''}">{price}</span
         >
-          {$t('actions.openLink')}<Icon name="open" size={16} />
-        </a>
-      {/if}
-    </div>
+
+        {#if isOwner}
+          <details class="owner-card-menu relative shrink-0">
+            <summary
+              class="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full text-graphite transition-colors hover:bg-black/[0.05] dark:text-dark-text dark:hover:bg-white/[0.10]"
+              title={$t('filters.more')}
+              aria-label={$t('filters.more')}
+            >
+              <Icon name="more" />
+            </summary>
+            <div
+              class="absolute bottom-11 right-0 z-20 w-56 overflow-hidden rounded-xl bg-white py-1 text-sm shadow-raised dark:bg-[#2c2c2e]"
+            >
+              {#if gift.link}
+                <a href={gift.link} target="_blank" rel="noopener noreferrer" class={menuItem}>
+                  <Icon name="open" size={18} />{$t('actions.openLink')}
+                </a>
+                <button on:click={copyGiftLink} class={menuItem}>
+                  <Icon name="link" size={18} />{$t('actions.copyLink')}
+                </button>
+              {/if}
+              <button on:click={() => dispatch('edit')} class={menuItem}>
+                <Icon name="edit" size={18} />{$t('actions.edit')}
+              </button>
+              {#if gift.status !== 'gifted'}
+                <button on:click={() => dispatch('gifted')} class={menuItem}>
+                  <Icon name="check" size={18} />{$t('actions.markGifted')}
+                </button>
+              {/if}
+              <button
+                on:click={() => dispatch('delete')}
+                class="flex w-full items-center gap-3 px-4 py-2.5 text-left text-red-700 transition-colors hover:bg-red-500/10 dark:text-red-300"
+              >
+                <Icon name="trash" size={18} />{$t('actions.delete')}
+              </button>
+            </div>
+          </details>
+        {:else if gift.link}
+          <a
+            href={gift.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex h-10 shrink-0 items-center gap-1.5 text-sm font-medium text-accent-600 hover:underline dark:text-accent-300"
+          >
+            {$t('actions.openLink')}<Icon name="open" size={16} />
+          </a>
+        {/if}
+      </div>
+    {/if}
 
     {#if !isOwner && gift.status !== 'gifted'}
       <div class="mt-3 flex flex-wrap gap-2 [&>button]:flex-1">

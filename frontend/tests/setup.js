@@ -15,6 +15,8 @@ Object.defineProperty(window, 'matchMedia', {
   })),
 });
 
+window.scrollTo = vi.fn();
+
 // Mock IntersectionObserver
 global.IntersectionObserver = class IntersectionObserver {
   constructor() {}
