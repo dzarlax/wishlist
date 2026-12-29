@@ -9,6 +9,8 @@
   export let isLarge = false;
   export let isOwner = false;
   export let isGuestReservationOwner = false;
+  /** A member who may link this reservation to their account by its secret code. */
+  export let canClaim = false;
 
   const dispatch = createEventDispatcher();
 
@@ -23,7 +25,7 @@
   $: price = $formatPrice(gift);
   $: hasImage = Boolean(gift.image_url && !imageError);
   $: isAvailable = gift.status === 'available';
-  // Reserved and purchased look the same here; the gift dialog tells them apart.
+  // Reserved and purchased look the same to others; the gift dialog tells them apart.
   $: statusText = isAvailable
     ? ''
     : gift.status === 'gifted'
@@ -31,7 +33,9 @@
       : $t(
           gift.status === 'reserved' && isGuestReservationOwner
             ? 'status.reservedByYou'
-            : 'status.taken'
+            : gift.status === 'purchased' && gift.reserved_by_me
+              ? 'status.purchased'
+              : 'status.taken'
         );
 
   async function copyGiftLink() {
@@ -183,6 +187,10 @@
             class="h-10 rounded-full bg-accent-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400"
           >
             {$t('actions.reserve')}
+          </button>
+        {:else if canClaim}
+          <button on:click={() => dispatch('claim')} class={secondaryButton}>
+            {$t('actions.claim')}
           </button>
         {:else}
           {#if gift.status === 'reserved'}

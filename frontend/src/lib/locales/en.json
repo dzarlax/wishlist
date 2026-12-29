@@ -51,7 +51,8 @@
     "reservedByOther": "Already reserved",
     "purchased": "Purchased",
     "gifted": "Received",
-    "taken": "Taken"
+    "taken": "Taken",
+    "deleted": "Deleted by the owner"
   },
   "actions": {
     "reserve": "Reserve",
@@ -67,7 +68,8 @@
     "save": "Save",
     "confirm": "Confirm",
     "close": "Close",
-    "done": "Done"
+    "done": "Done",
+    "claim": "This is my reservation"
   },
   "modals": {
     "add": {
@@ -135,6 +137,10 @@
       "reservedBy": "Reserved by",
       "reservedAt": "Reserved at",
       "createdAt": "Created"
+    },
+    "claim": {
+      "title": "Add to I'm giving",
+      "prompt": "Enter the secret code you chose when reserving:"
     }
   },
   "validation": {
@@ -157,7 +163,9 @@
     "markedGifted": "Gift marked as received!",
     "error": "An error occurred",
     "invalidSecretCode": "Invalid secret code",
-    "copySuccess": "Copied!"
+    "copySuccess": "Copied!",
+    "reservedByMember": "Gift reserved! Find it on the I'm giving page.",
+    "claimed": "Gift added to I'm giving!"
   },
   "giftCard": {
     "noPrice": "No price",
@@ -489,5 +497,22 @@
     "ALREADY_EXISTS": "This already exists.",
     "SESSION_EXPIRED": "Your session has expired. Please log in again.",
     "NETWORK": "Could not reach the server."
+  },
+  "giving": {
+    "title": "I'm giving",
+    "toBuy": "To buy",
+    "toGive": "Bought, not given yet",
+    "given": "Received by the owner",
+    "for": "For {name}",
+    "empty": "You have not reserved anything yet",
+    "emptyHint": "Open someone's wishlist and press Reserve. The gift will appear here, and the owner will not know it is from you.",
+    "private": "Only you can see this page.",
+    "countToBuy": "To buy: {count}",
+    "countToGive": "To give: {count}",
+    "none": "Gifts you have reserved",
+    "deleted": "Deleted by the owner",
+    "deletedHint": "The owner removed these gifts from the wishlist. They do not know that you reserved them.",
+    "dismiss": "Remove from the list",
+    "countDeleted": "Deleted by the owner: {count}"
   }
 }

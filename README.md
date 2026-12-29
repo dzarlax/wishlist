@@ -115,7 +115,7 @@ The legacy Authentik integration remains available with `AUTHENTIK_ENABLED=true`
 - Creating, editing, deleting, or archiving gifts requires the wishlist owner to be logged in.
 - AI gift parsing and translation require both login and `can_use_ai=true`. Each user can choose the language AI writes in (Settings → Profile); until then it follows the interface language.
 - Invites, user access and the shared category and priority lists require `is_admin=true`.
-- Reservation, unreserve, and purchased flows remain available to gift givers through secret codes.
+- Reservation, unreserve, and purchased flows remain available to gift givers through secret codes. Logged-in members need no code and see their reservations on the "I'm giving" page.
 
 **Important production setting:** Always set `JWT_SECRET` in production. If it is missing or is one of the examples published in this repository, the app replaces it with a random one at every start, which logs everyone out.
 
@@ -354,7 +354,18 @@ Add a new gift. Requires authenticated owner access.
 
 **Priority codes:** `hot`, `medium`, `low`
 
+### GET /api/my/reservations
+Gifts reserved by the logged-in member, each with the `owner` of the wishlist. `deleted` means that the owner has deleted the gift. Requires login.
+
+### DELETE /api/my/reservations/:id
+Remove a gift that its owner has deleted from the list above. Requires login.
+
+### POST /api/users/:slug/gifts/:id/claim
+Link a reservation made with a secret code to the logged-in member. Body: `secret_code`.
+
 ### POST /api/users/:slug/gifts/:id/reserve
+`secret_code` is required for guests and optional for logged-in members, here and in `unreserve` and `purchased`.
+
 Reserve a gift
 ```json
 {

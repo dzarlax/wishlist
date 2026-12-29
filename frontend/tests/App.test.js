@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import App from '../src/App.svelte';
 import { auth } from '../src/lib/stores/auth.js';
@@ -93,9 +93,13 @@ describe('App', () => {
       String(url) === '/api/auth/me' ? jsonResponse(users[0]) : fetchApi(url, options)
     );
     const { container } = render(App);
-    await waitFor(() => expect(container.querySelectorAll('a[href^="#/"]')).toHaveLength(3));
+    await waitFor(() =>
+      expect(container.querySelectorAll('section a[href^="#/"]')).toHaveLength(3)
+    );
     expect(
-      [...container.querySelectorAll('a[href^="#/"]')].map((link) => link.getAttribute('href'))
+      [...container.querySelectorAll('section a[href^="#/"]')].map((link) =>
+        link.getAttribute('href')
+      )
     ).toEqual(['#/alexey', '#/user-a', '#/user-b']);
     auth.logout();
   });
@@ -133,6 +137,100 @@ describe('App', () => {
     await fireEvent.error(image);
     expect(container.querySelector('a[href="#/user-b"] img')).toBeNull();
     auth.logout();
+  });
+
+  describe('gifts reserved by a member', () => {
+    const owner = { id: 2, slug: 'user-b', name: 'User B', avatar_emoji: '🎮' };
+    const calls = [];
+    let gift;
+
+    beforeEach(() => {
+      gift = { id: 7, name: 'Lamp', status: 'available', created_at: '2026-01-01' };
+      calls.length = 0;
+      auth.setSession('test-token', users[0]);
+      const fetchApi = global.fetch;
+      global.fetch = vi.fn(async (url, options = {}) => {
+        const path = String(url);
+        if (path === '/api/auth/me') return jsonResponse(users[0]);
+        if (path === '/api/users') return jsonResponse([users[0], owner]);
+        if (path === '/api/users/user-b') return jsonResponse(owner);
+        if (path === '/api/users/user-b/gifts') return jsonResponse([gift]);
+        if (path === '/api/my/reservations')
+          return jsonResponse(gift.reserved_by_me ? [{ ...gift, owner }] : []);
+        const action = path.match(/^\/api\/users\/user-b\/gifts\/7\/(\w+)$/)?.[1];
+        if (action) {
+          calls.push([action, JSON.parse(options.body)]);
+          const status = { reserve: 'reserved', purchased: 'purchased', unreserve: 'available' };
+          gift = {
+            ...gift,
+            status: status[action] || gift.status,
+            reserved_by_me: action !== 'unreserve',
+          };
+          return jsonResponse(gift);
+        }
+        return fetchApi(url, options);
+      });
+    });
+
+    afterEach(() => auth.logout());
+
+    it('reserves without a secret code and lists the gift on the giving page', async () => {
+      window.location.hash = '#/user-b';
+      const { findByRole, findByText, container } = render(App);
+      await fireEvent.click(await findByRole('button', { name: 'Reserve' }));
+      await findByText('You reserved it');
+      expect(calls).toEqual([['reserve', {}]]);
+
+      window.location.hash = '#/my/giving';
+      await findByText('For User B');
+      expect(container.querySelector('h1').textContent).toContain("I'm giving");
+      await findByText('To buy');
+      await fireEvent.click(await findByRole('button', { name: 'Mark as purchased' }));
+      await findByText('Bought, not given yet');
+
+      await fireEvent.click(await findByRole('button', { name: /Lamp/ }));
+      await fireEvent.click(await findByRole('button', { name: 'Cancel reservation' }));
+      await findByText('You have not reserved anything yet');
+      expect(calls.at(-1)).toEqual(['unreserve', {}]);
+    });
+
+    it('tells the giver that the owner deleted the gift', async () => {
+      gift = { ...gift, status: 'purchased', reserved_by_me: true, deleted: true };
+      const fetchApi = global.fetch;
+      global.fetch = vi.fn(async (url, options = {}) => {
+        if (String(url) !== '/api/my/reservations/7') return fetchApi(url, options);
+        calls.push([options.method]);
+        gift = { ...gift, reserved_by_me: false };
+        return jsonResponse(null, true, 204);
+      });
+      const { findByRole, findByText, queryByText } = render(App);
+      await findByText('Deleted by the owner: 1');
+      window.location.hash = '#/my/giving';
+      await fireEvent.click(await findByRole('button', { name: /Lamp/ }));
+      expect(queryByText('Cancel reservation')).toBeNull();
+      const buttons = await findByRole('dialog');
+      await fireEvent.click(
+        [...buttons.querySelectorAll('button')].find((b) =>
+          b.textContent.includes('Remove from the list')
+        )
+      );
+      await findByText('You have not reserved anything yet');
+      expect(calls).toEqual([['DELETE']]);
+    });
+
+    it('links a reservation made with a code to the account', async () => {
+      gift.status = 'reserved';
+      window.location.hash = '#/user-b';
+      const { findByRole, findByText, container } = render(App);
+      await fireEvent.click(await findByRole('button', { name: 'This is my reservation' }));
+      await findByText("Add to I'm giving");
+      await fireEvent.input(container.querySelector('[role="dialog"] input'), {
+        target: { value: 'code' },
+      });
+      await fireEvent.click(await findByRole('button', { name: 'Confirm' }));
+      await findByText('You reserved it');
+      expect(calls).toEqual([['claim', { secret_code: 'code' }]]);
+    });
   });
 
   it('forgets the list of members after logout', async () => {

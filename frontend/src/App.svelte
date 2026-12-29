@@ -12,7 +12,11 @@
     fetchCategories,
     fetchPriorities,
     purchaseUserGift,
+    reserveUserGift,
     unreserveUserGift,
+    claimUserGift,
+    fetchReservations,
+    dismissReservation,
     giftUserGift,
   } from './lib/utils/api.js';
   import GiftCard from './lib/GiftCard.svelte';
@@ -29,6 +33,7 @@
   import HomePage from './lib/HomePage.svelte';
   import Icon from './lib/components/Icon.svelte';
   import MembersPage from './lib/MembersPage.svelte';
+  import GivingPage from './lib/GivingPage.svelte';
   import ToastContainer from './lib/components/ToastContainer.svelte';
   import { t } from './lib/utils/i18n.js';
 
@@ -52,12 +57,16 @@
     authLoading = val;
   });
 
+  $: givingPage = showGiving && isAuthenticated;
+
   // Check if current user is the owner (authenticated user matches current wishlist user)
   $: isOwner = isAuthenticated && currentUser && authUser && authUser.id === currentUser.id;
 
   // Multi-user state
   let users = [];
   let currentUser = null;
+  // Gifts the logged-in member has reserved: the "I'm giving" page
+  const givingHash = '#/my/giving';
   let notFoundSlug = null;
   let resolvingSlug = getSlugFromHash() !== null; // do not flash the home page meanwhile
   let inviteToken = null;
@@ -79,7 +88,7 @@
 
   // Secret code modal state
   let showSecretCodeModal = false;
-  let secretCodeAction = null; // 'purchased' or 'unreserve'
+  let secretCodeAction = null; // 'purchased', 'unreserve' or 'claim'
   let secretCodeGift = null;
 
   let selectedGift = null;
@@ -93,6 +102,12 @@
   let showFilters = false; // phones only: collapsed so gifts are visible at once
   let showPurchased = false;
   let guestReservationIds = [];
+
+  let showGiving = window.location.hash === givingHash;
+  let reservations = [];
+  let reservationsLoading = false;
+  let reservationsFailed = false;
+  let reservationPending = false;
 
   // Reference data from API
   let categoriesList = [];
@@ -114,7 +129,7 @@
   // Hash-based routing
   function getSlugFromHash() {
     const hash = window.location.hash;
-    if (hash.startsWith('#/invite/')) return null;
+    if (hash.startsWith('#/invite/') || hash === givingHash) return null;
     const match = hash.match(/^#\/(.+)$/);
     return match ? match[1] : null;
   }
@@ -194,6 +209,7 @@
         $t(hash.includes('rate_limited') ? 'serverErrors.RATE_LIMITED' : 'auth.ssoFailed')
       );
     }
+    showGiving = window.location.hash === givingHash;
     inviteToken = getInviteTokenFromHash();
     if (inviteToken) {
       currentUser = null;
@@ -201,6 +217,7 @@
       return;
     }
 
+    if (showGiving && isAuthenticated) loadReservations();
     const slug = getSlugFromHash();
     if (slug) {
       const user = [...users, currentUser].find((u) => u?.slug === slug);
@@ -241,8 +258,28 @@
   $: syncUsers(isAuthenticated);
 
   function syncUsers(loggedIn) {
-    if (loggedIn) loadUsers();
-    else users = [];
+    if (loggedIn) {
+      loadUsers();
+      loadReservations();
+    } else {
+      users = [];
+      reservations = [];
+    }
+    loadGifts(); // whose reservations are "mine" depends on the session
+  }
+
+  async function loadReservations() {
+    reservationsLoading = reservations.length === 0;
+    reservationsFailed = false;
+    try {
+      const list = await fetchReservations();
+      if (isAuthenticated) reservations = list;
+    } catch (error) {
+      reservationsFailed = true;
+      console.error('Error loading reservations:', error);
+    } finally {
+      reservationsLoading = false;
+    }
   }
 
   async function loadUsers() {
@@ -383,7 +420,7 @@
   }
 
   function isGuestReservationOwner(gift) {
-    return !isOwner && guestReservationIds.includes(String(gift.id));
+    return !isOwner && (gift.reserved_by_me || guestReservationIds.includes(String(gift.id)));
   }
 
   function closeHeaderMenu() {
@@ -416,6 +453,8 @@
 
   function openReserveModal(gift) {
     if (isOwner) return;
+    // Members need no secret code: the reservation belongs to their account.
+    if (isAuthenticated) return runReservationAction(gift, 'reserve');
     selectedGift = gift;
     showReserveModal = true;
   }
@@ -432,7 +471,14 @@
   }
 
   // Secret code actions (replacing browser prompt())
+  const secretCodeModalKeys = {
+    purchased: 'markPurchased',
+    unreserve: 'unreserve',
+    claim: 'claim',
+  };
+
   function requestSecretCode(gift, action) {
+    if (gift.reserved_by_me) return runReservationAction(gift, action);
     secretCodeGift = gift;
     secretCodeAction = action;
     showSecretCodeModal = true;
@@ -444,24 +490,43 @@
 
     if (!secretCodeGift || !secretCodeAction) return;
 
+    const [gift, action] = [secretCodeGift, secretCodeAction];
+    secretCodeGift = null;
+    secretCodeAction = null;
+    await runReservationAction(gift, action, { secret_code: secretCode });
+  }
+
+  const reservationActions = {
+    reserve: { request: reserveUserGift, message: 'toasts.reservedByMember' },
+    purchased: { request: purchaseUserGift, message: 'toasts.markedPurchased' },
+    unreserve: { request: unreserveUserGift, message: 'toasts.unreserved' },
+    claim: { request: claimUserGift, message: 'toasts.claimed' },
+  };
+
+  async function runReservationAction(gift, action, data = {}) {
+    if (reservationPending) return;
+    reservationPending = true;
+    const { request, message } = reservationActions[action];
     try {
-      const giftId = secretCodeGift.id;
-      const slug = currentUser.slug;
-
-      if (secretCodeAction === 'purchased') {
-        await purchaseUserGift(slug, giftId, { secret_code: secretCode });
-      } else if (secretCodeAction === 'unreserve') {
-        await unreserveUserGift(slug, giftId, { secret_code: secretCode });
-        forgetGuestReservation(giftId);
-      }
-
-      loadGifts();
+      await request(gift.owner?.slug || currentUser.slug, gift.id, data);
+      if (action === 'unreserve') forgetGuestReservation(gift.id);
+      toasts.success($t(message));
     } catch (error) {
       toasts.error(error.message || $t('toasts.error'));
     } finally {
-      secretCodeGift = null;
-      secretCodeAction = null;
+      reservationPending = false;
+      loadGifts();
+      if (isAuthenticated) loadReservations();
     }
+  }
+
+  async function handleDismissDeleted(gift) {
+    try {
+      await dismissReservation(gift.id);
+    } catch (error) {
+      toasts.error(error.message || $t('toasts.error'));
+    }
+    loadReservations();
   }
 
   async function handleMarkGifted(gift) {
@@ -576,7 +641,7 @@
     class="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 bg-ivory px-2 pt-[env(safe-area-inset-top)] dark:bg-dark-bg sm:static sm:px-7 sm:pt-7"
   >
     <div class="flex min-w-0 items-center gap-1 sm:gap-3">
-      {#if currentUser || notFoundSlug}
+      {#if currentUser || notFoundSlug || givingPage}
         <button
           on:click={navigateToUserList}
           class="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full text-sm font-medium text-accent-600 transition-colors hover:bg-black/[0.05] active:bg-black/[0.08] dark:text-accent-300 dark:hover:bg-white/[0.08] sm:-ml-2 sm:pl-2 sm:pr-4"
@@ -589,12 +654,15 @@
       {/if}
       <h1
         class="line-clamp-2 min-w-0 break-words text-lg font-semibold leading-tight text-graphite dark:text-dark-text sm:text-3xl {currentUser ||
-        notFoundSlug
+        notFoundSlug ||
+        givingPage
           ? ''
           : 'pl-2 sm:pl-0'}"
       >
         {#if currentUser}
           {currentUser.avatar_emoji || ''} {currentUser.name}
+        {:else if givingPage}
+          {$t('giving.title')}
         {:else}
           Wishlist
         {/if}
@@ -664,6 +732,15 @@
             {/if}
 
             {#if isAuthenticated}
+              <a
+                href={givingHash}
+                on:click={closeHeaderMenu}
+                class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-graphite transition-colors hover:bg-black/[0.04] active:bg-black/[0.08] dark:text-dark-text dark:hover:bg-white/[0.06] sm:min-h-11 sm:text-sm"
+                role="menuitem"
+              >
+                <Icon name="gift" />
+                {$t('giving.title')}
+              </a>
               <button
                 on:click={() => {
                   closeHeaderMenu();
@@ -753,8 +830,23 @@
       </div>
     {:else if resolvingSlug}
       <p class="py-14 text-center text-sm text-black/60 dark:text-white/60">{$t('app.loading')}</p>
+    {:else if givingPage}
+      <GivingPage
+        {reservations}
+        loading={reservationsLoading}
+        failed={reservationsFailed}
+        on:view={(event) => openViewModal(event.detail)}
+        on:purchased={(event) => runReservationAction(event.detail, 'purchased')}
+        on:dismiss={(event) => handleDismissDeleted(event.detail)}
+      />
     {:else if !currentUser && isAuthenticated}
-      <MembersPage {users} currentUserId={authUser?.id} loading={usersLoading} />
+      <MembersPage
+        {users}
+        {reservations}
+        currentUserId={authUser?.id}
+        loading={usersLoading}
+        givingHref={givingHash}
+      />
     {:else if !currentUser && authLoading && auth.getToken()}
       <!-- Restoring the session: do not flash the guest page -->
       <p class="py-14 text-center text-sm text-black/60 dark:text-white/60">{$t('app.loading')}</p>
@@ -913,12 +1005,14 @@
                 isLarge={cardSpan.isLarge}
                 {isOwner}
                 isGuestReservationOwner={isGuestReservationOwner(gift)}
+                canClaim={isAuthenticated && !gift.reserved_by_me}
                 on:view={() => openViewModal(gift)}
                 on:edit={() => openEditModal(gift)}
                 on:reserve={() => openReserveModal(gift)}
                 on:delete={() => openDeleteModal(gift)}
                 on:purchased={() => requestSecretCode(gift, 'purchased')}
                 on:unreserve={() => requestSecretCode(gift, 'unreserve')}
+                on:claim={() => requestSecretCode(gift, 'claim')}
                 on:gifted={() => handleMarkGifted(gift)}
                 on:refresh={loadGifts}
               />
@@ -952,11 +1046,13 @@
                       isLarge={false}
                       {isOwner}
                       isGuestReservationOwner={isGuestReservationOwner(gift)}
+                      canClaim={isAuthenticated && !gift.reserved_by_me}
                       on:view={() => openViewModal(gift)}
                       on:edit={() => openEditModal(gift)}
                       on:reserve={() => openReserveModal(gift)}
                       on:delete={() => openDeleteModal(gift)}
                       on:unreserve={() => requestSecretCode(gift, 'unreserve')}
+                      on:claim={() => requestSecretCode(gift, 'claim')}
                       on:gifted={() => handleMarkGifted(gift)}
                       on:refresh={loadGifts}
                     />
@@ -1020,11 +1116,12 @@
   />
 {/if}
 
-{#if showViewModal && selectedGift && currentUser}
+{#if showViewModal && selectedGift && (currentUser || selectedGift.owner)}
   <ViewGiftModal
     gift={selectedGift}
     {isOwner}
     isGuestReservationOwner={isGuestReservationOwner(selectedGift)}
+    canClaim={isAuthenticated && !selectedGift.reserved_by_me}
     on:close={() => (showViewModal = false)}
     on:edit={() => {
       showViewModal = false;
@@ -1050,17 +1147,21 @@
       showViewModal = false;
       requestSecretCode(selectedGift, 'unreserve');
     }}
+    on:claim={() => {
+      showViewModal = false;
+      requestSecretCode(selectedGift, 'claim');
+    }}
+    on:dismiss={() => {
+      showViewModal = false;
+      handleDismissDeleted(selectedGift);
+    }}
   />
 {/if}
 
-{#if showSecretCodeModal}
+{#if showSecretCodeModal && secretCodeAction}
   <SecretCodeModal
-    title={secretCodeAction === 'purchased'
-      ? $t('modals.markPurchased.title')
-      : $t('modals.unreserve.title')}
-    description={secretCodeAction === 'purchased'
-      ? $t('modals.markPurchased.prompt')
-      : $t('modals.unreserve.prompt')}
+    title={$t(`modals.${secretCodeModalKeys[secretCodeAction]}.title`)}
+    description={$t(`modals.${secretCodeModalKeys[secretCodeAction]}.prompt`)}
     on:close={() => (showSecretCodeModal = false)}
     on:submit={handleSecretCodeSubmit}
   />

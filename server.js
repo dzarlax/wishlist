@@ -15,6 +15,7 @@ const {
   validateGiftId,
   validateReserve,
   validateUnreserve,
+  validateClaim,
   validatePurchased,
   validateReferenceCreate,
   validateReferenceUpdate,
@@ -689,8 +690,23 @@ app.post('/api/translate', requireAuth, requireAiAccess, async (req, res) => {
 
 // ==================== USER-SCOPED GIFT ROUTES ====================
 
+const viewerId = req => req.authUser?.id ?? null;
+/** The member who may hold a reservation here: owners do not reserve their own gifts. */
+const memberId = req => (viewerId(req) === req.wishlistUser.id ? null : viewerId(req));
+
+app.get('/api/my/reservations', requireAuth, async (req, res) => {
+  res.json(await Gift.findReservedBy(req.authUser.id));
+});
+
+// Only for gifts that the owner has deleted; other reservations are cancelled.
+app.delete('/api/my/reservations/:id', requireAuth, validateGiftId, async (req, res) => {
+  const dismissed = await Gift.dismissDeleted(parseInt(req.params.id), req.authUser.id);
+  if (!dismissed) return res.status(404).json({ error: 'Not found' });
+  res.status(204).send();
+});
+
 app.get('/api/users/:slug/gifts', resolveUser, async (req, res) => {
-  const gifts = (await Gift.findAll(req.wishlistUser.id)).map(g => Gift.sanitizeGift(g));
+  const gifts = (await Gift.findAll(req.wishlistUser.id)).map(g => Gift.sanitizeGift(g, viewerId(req)));
   res.json(gifts);
 });
 
@@ -699,7 +715,7 @@ app.get('/api/users/:slug/gifts/:id', resolveUser, validateGiftId, async (req, r
   if (!gift || gift.user_id !== req.wishlistUser.id) {
     return res.status(404).json({ error: 'Not found' });
   }
-  res.json(Gift.sanitizeGift(gift));
+  res.json(Gift.sanitizeGift(gift, viewerId(req)));
 });
 
 app.post('/api/users/:slug/gifts', resolveUser, requireOwner, validateGiftCreate, async (req, res) => {
@@ -745,9 +761,9 @@ app.post('/api/users/:slug/gifts/:id/reserve', reservationLimiter, resolveUser, 
     return res.status(404).json({ error: 'Not found' });
   }
 
-  const updated = await Gift.reserve(id, secret_code, reserved_by);
+  const updated = await Gift.reserve(id, { secretCode: secret_code, reservedBy: reserved_by, memberId: memberId(req) });
   if (!updated) return sendReservationConflict(res, await Gift.findById(id));
-  res.json(Gift.sanitizeGift(updated));
+  res.json(Gift.sanitizeGift(updated, viewerId(req)));
 });
 
 app.post('/api/users/:slug/gifts/:id/unreserve', reservationLimiter, resolveUser, validateUnreserve, async (req, res) => {
@@ -759,9 +775,9 @@ app.post('/api/users/:slug/gifts/:id/unreserve', reservationLimiter, resolveUser
     return res.status(404).json({ error: 'Not found' });
   }
 
-  const updated = await Gift.unreserve(id, secret_code);
-  if (!updated) return sendReservationConflict(res, await Gift.findById(id), secret_code);
-  res.json(Gift.sanitizeGift(updated));
+  const updated = await Gift.unreserve(id, { secretCode: secret_code, memberId: memberId(req) });
+  if (!updated) return sendReservationConflict(res, await Gift.findById(id), secret_code || '');
+  res.json(Gift.sanitizeGift(updated, viewerId(req)));
 });
 
 app.post('/api/users/:slug/gifts/:id/purchased', reservationLimiter, resolveUser, validatePurchased, async (req, res) => {
@@ -773,9 +789,24 @@ app.post('/api/users/:slug/gifts/:id/purchased', reservationLimiter, resolveUser
     return res.status(404).json({ error: 'Not found' });
   }
 
-  const updated = await Gift.markPurchased(id, secret_code);
+  const updated = await Gift.markPurchased(id, { secretCode: secret_code, memberId: memberId(req) });
+  if (!updated) return sendReservationConflict(res, await Gift.findById(id), secret_code || '');
+  res.json(Gift.sanitizeGift(updated, viewerId(req)));
+});
+
+app.post('/api/users/:slug/gifts/:id/claim', reservationLimiter, resolveUser, requireAuth, validateClaim, async (req, res) => {
+  const { secret_code } = req.body;
+  const id = parseInt(req.params.id);
+
+  const gift = await Gift.findById(id);
+  if (!gift || gift.user_id !== req.wishlistUser.id) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  if (memberId(req) === null) return res.status(403).json({ error: 'This is your own wishlist' });
+
+  const updated = await Gift.claim(id, secret_code, memberId(req));
   if (!updated) return sendReservationConflict(res, await Gift.findById(id), secret_code);
-  res.json(Gift.sanitizeGift(updated));
+  res.json(Gift.sanitizeGift(updated, viewerId(req)));
 });
 
 app.post('/api/users/:slug/gifts/:id/gifted', resolveUser, requireOwner, validateGiftId, async (req, res) => {

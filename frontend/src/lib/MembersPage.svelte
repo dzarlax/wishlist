@@ -5,8 +5,30 @@
   export let users = [];
   export let currentUserId;
   export let loading = false;
+  export let reservations = [];
+  export let givingHref;
 
   let brokenImages = {};
+
+  $: active = reservations.filter((gift) => gift.status !== 'gifted');
+  $: givingCounts = [
+    ['giving.countDeleted', active.filter((gift) => gift.deleted).length],
+    [
+      'giving.countToBuy',
+      active.filter((gift) => !gift.deleted && gift.status === 'reserved').length,
+    ],
+    [
+      'giving.countToGive',
+      active.filter((gift) => !gift.deleted && gift.status === 'purchased').length,
+    ],
+  ];
+  $: givingSummary = summarize(givingCounts, $t);
+
+  // The most urgent thing only: the row has room for one line.
+  function summarize(counts, translate) {
+    const [key, count] = counts.find(([, value]) => value > 0) || ['giving.none', 0];
+    return translate(key, { count });
+  }
 
   $: me = users.find((user) => user.id === currentUserId);
   $: others = users
@@ -16,6 +38,22 @@
 </script>
 
 <!-- Rows of one list on phones, tiles with gift pictures from sm up. -->
+<a
+  href={givingHref}
+  class="mb-6 flex min-h-16 items-center gap-4 rounded-xl bg-white px-4 py-2.5 text-graphite transition-colors hover:bg-black/[0.03] active:bg-black/[0.06] dark:bg-sheet-dark dark:text-dark-text dark:hover:bg-[#242426] sm:mb-5 sm:rounded-2xl sm:px-5 sm:py-4 sm:hover:bg-white"
+>
+  <span
+    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-600 text-white dark:bg-accent-500 sm:h-12 sm:w-12"
+  >
+    <Icon name="gift" size={22} />
+  </span>
+  <span class="min-w-0 flex-1">
+    <span class="block sm:text-lg sm:font-semibold">{$t('giving.title')}</span>
+    <span class="block text-sm text-black/60 dark:text-white/60">{givingSummary}</span>
+  </span>
+  <span class="text-black/30 dark:text-white/30"><Icon name="forward" size={18} /></span>
+</a>
+
 <section class="pb-10" aria-labelledby="members-title">
   <h2
     id="members-title"

@@ -51,7 +51,8 @@
     "reservedByOther": "Već rezervisano",
     "purchased": "Kupljeno",
     "gifted": "Dobijeno",
-    "taken": "Zauzeto"
+    "taken": "Zauzeto",
+    "deleted": "Vlasnik je obrisao"
   },
   "actions": {
     "reserve": "Rezerviši",
@@ -67,7 +68,8 @@
     "save": "Sačuvaj",
     "confirm": "Potvrdi",
     "close": "Zatvori",
-    "done": "Gotovo"
+    "done": "Gotovo",
+    "claim": "Ovo je moja rezervacija"
   },
   "modals": {
     "add": {
@@ -135,6 +137,10 @@
       "reservedBy": "Rezervisao",
       "reservedAt": "Rezervisan u",
       "createdAt": "Kreiran"
+    },
+    "claim": {
+      "title": "Dodaj u „Poklanjam“",
+      "prompt": "Unesite tajni kod koji ste izabrali pri rezervaciji:"
     }
   },
   "validation": {
@@ -157,7 +163,9 @@
     "markedGifted": "Poklon označen kao dobijen!",
     "error": "Došlo je do greške",
     "invalidSecretCode": "Nevažeći tajni kod",
-    "copySuccess": "Kopirano!"
+    "copySuccess": "Kopirano!",
+    "reservedByMember": "Poklon je rezervisan! Nalazi se na stranici „Poklanjam“.",
+    "claimed": "Poklon je dodat u „Poklanjam“!"
   },
   "giftCard": {
     "noPrice": "Cena nije navedena",
@@ -490,5 +498,22 @@
     "ALREADY_EXISTS": "Ovo već postoji.",
     "SESSION_EXPIRED": "Sesija je istekla. Prijavite se ponovo.",
     "NETWORK": "Nema veze sa serverom."
+  },
+  "giving": {
+    "title": "Poklanjam",
+    "toBuy": "Treba kupiti",
+    "toGive": "Kupljeno, treba pokloniti",
+    "given": "Vlasnik je primio",
+    "for": "Za: {name}",
+    "empty": "Još ništa niste rezervisali",
+    "emptyHint": "Otvorite nečiju listu želja i pritisnite „Rezerviši“. Poklon će se pojaviti ovde, a vlasnik neće znati da je od vas.",
+    "private": "Ovu stranicu vidite samo vi.",
+    "countToBuy": "Treba kupiti: {count}",
+    "countToGive": "Treba pokloniti: {count}",
+    "none": "Pokloni koje ste rezervisali",
+    "deleted": "Vlasnik je obrisao",
+    "deletedHint": "Vlasnik je uklonio ove poklone sa liste želja. Ne zna da ste ih vi rezervisali.",
+    "dismiss": "Ukloni sa liste",
+    "countDeleted": "Vlasnik je obrisao: {count}"
   }
 }
