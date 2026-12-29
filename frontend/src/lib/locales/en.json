@@ -311,8 +311,6 @@
     "kicker": "Hosted wishlist service",
     "title": "Whose wishlist?",
     "subtitle": "Open a public wishlist to choose and reserve a gift. Wishlist owners sign in from their own list to manage gifts.",
-    "noUsers": "No users",
-    "noUsersDescription": "No wishlists are available yet. New wishlists are added by invitation from the administrator.",
     "backToUsers": "All wishlists",
     "backToHome": "Home",
     "wishlistOf": "Wishlist: {name}",
@@ -347,12 +345,23 @@
         "body": "One list, but not everyone sees the same. Switch sides and compare."
       },
       "inviteModal": {
-        "title": "How to get an invite",
-        "body": "A new wishlist can be created with an invite from any member.",
-        "ownerTitle": "I want my own wishlist",
-        "ownerBody": "Ask someone who already has a wishlist here, for example the person who sent you a link. With the invite you create an account and collect your wishes in one list.",
-        "guestTitle": "I am a guest",
-        "guestBody": "You do not need to register. Open the link from the wishlist owner, choose a gift, and reserve it with a secret code.",
+        "title": "How to get your own wishlist",
+        "steps": {
+          "ask": {
+            "title": "Ask a friend for a link",
+            "body": "Anyone who already has a wishlist here can help, for example the person who sent you theirs. They open the “…” menu and choose “{menu}”."
+          },
+          "open": {
+            "title": "Open the link and create an account",
+            "body": "You only need a name, an address for your list and a password. The link works once and for 7 days."
+          },
+          "add": {
+            "title": "Add your wishes",
+            "body": "Then send the list to those who ask what to give you."
+          }
+        },
+        "guestTitle": "Just want to give a gift?",
+        "guestBody": "You do not need an account. Open the link to the wishlist, choose a gift and make up a secret code.",
         "close": "Got it"
       },
       "demo": {
@@ -406,26 +415,12 @@
       },
       "finale": {
         "title": "Make your own list",
-        "body": "New members join by invite. Ask the person who sent you a link to their wishlist."
+        "body": "Ask the person who sent you their wishlist for an invite. Any member can invite you."
       }
     },
     "guestNote": {
       "title": "For guests",
       "body": "You can reserve a gift with your name and a secret code. Keep the code to cancel or mark the gift as purchased later."
-    },
-    "service": {
-      "givers": {
-        "title": "If you are choosing a gift",
-        "body": "Open the right wishlist, choose an available gift, reserve it, and keep your secret code."
-      },
-      "owners": {
-        "title": "If this is your wishlist",
-        "body": "Sign in to add gifts, edit details, archive received gifts, and use AI autofill when access is enabled."
-      },
-      "privacy": {
-        "title": "What stays private",
-        "body": "Reservations are managed with secret codes. Owner actions require login, and new wishlists are added by invitation."
-      }
     },
     "howItWorks": {
       "kicker": "How it works",
@@ -442,11 +437,6 @@
         "title": "Manage status",
         "body": "Use the same secret code to cancel a reservation or mark the gift as purchased."
       }
-    },
-    "join": {
-      "kicker": "New wishlists",
-      "title": "Want your own wishlist?",
-      "body": "New wishlist owners can join by invitation. Contact the administrator if you want your own list here."
     },
     "features": {
       "links": {

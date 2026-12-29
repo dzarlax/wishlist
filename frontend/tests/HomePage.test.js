@@ -40,6 +40,15 @@ describe('home page of guests', () => {
     expect(container.textContent).toContain('€80');
   });
 
+  it('explains in steps how to get an account, with the name of the menu item', async () => {
+    const { getAllByRole, getByRole } = render(HomePage);
+    await fireEvent.click(getAllByRole('button', { name: 'How to join' })[0]);
+    const steps = [...getByRole('dialog').querySelectorAll('ol > li')].map((s) => s.textContent);
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toContain('choose “Invite a friend”');
+    expect(getByRole('dialog').textContent).not.toMatch(/administrator|users\.privateHome/);
+  });
+
   it('writes Serbian dates in the Latin script, as the rest of the page', () => {
     locale.set('sr');
     const { container } = render(HomePage);

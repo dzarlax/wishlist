@@ -11,6 +11,7 @@
   const dispatch = createEventDispatcher();
   let showInviteInfo = false;
 
+  const joinSteps = ['ask', 'open', 'add'];
   const questions = ['account', 'secret', 'change', 'money'];
 
   function openLogin() {
@@ -127,7 +128,7 @@
     on:keydown={handleKeydown}
   >
     <div
-      class="w-full max-w-[var(--width-modal)] rounded-modal bg-ivory shadow-raised dark:bg-sheet-dark"
+      class="max-h-[calc(100dvh-2rem)] w-full max-w-[var(--width-modal)] overflow-y-auto rounded-modal bg-ivory shadow-raised dark:bg-sheet-dark"
       transition:sheet
       {@attach dialogFocus}
       role="dialog"
@@ -135,12 +136,12 @@
       aria-labelledby="invite-info-title"
       tabindex="-1"
     >
-      <div class="p-5 sm:p-7">
+      <div class="px-5 pb-5 pt-4 sm:p-7">
         <div class="flex items-start justify-between gap-4">
           <div>
             <h2
               id="invite-info-title"
-              class="mt-2 text-2xl font-medium leading-tight text-graphite dark:text-dark-text"
+              class="pt-2 text-xl font-semibold leading-tight text-graphite sm:text-2xl dark:text-dark-text"
             >
               {$t('users.privateHome.inviteModal.title')}
             </h2>
@@ -154,30 +155,37 @@
           >
         </div>
 
-        <p class="mt-4 text-sm leading-relaxed text-black/64 dark:text-white/64">
-          {$t('users.privateHome.inviteModal.body')}
-        </p>
+        <ol class="mt-4 space-y-4 sm:mt-6 sm:space-y-5">
+          {#each joinSteps as step, index (step)}
+            <li class="flex gap-4">
+              <span
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-600 font-semibold text-white dark:bg-accent-500"
+                aria-hidden="true">{index + 1}</span
+              >
+              <div class="min-w-0 pt-0.5">
+                <h3 class="font-semibold text-graphite dark:text-dark-text">
+                  {$t(`users.privateHome.inviteModal.steps.${step}.title`)}
+                </h3>
+                <p class="mt-1 leading-relaxed text-black/65 dark:text-white/65">
+                  {$t(`users.privateHome.inviteModal.steps.${step}.body`, {
+                    menu: $t('inviteFriend.title'),
+                  })}
+                </p>
+              </div>
+            </li>
+          {/each}
+        </ol>
 
-        <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div class="rounded-[8px] bg-white p-4 dark:bg-white/[0.05]">
-            <p class="text-sm font-medium text-graphite dark:text-dark-text">
-              {$t('users.privateHome.inviteModal.ownerTitle')}
-            </p>
-            <p class="mt-2 text-sm leading-relaxed text-black/60 dark:text-white/60">
-              {$t('users.privateHome.inviteModal.ownerBody')}
-            </p>
-          </div>
-          <div class="rounded-[8px] bg-white p-4 dark:bg-white/[0.05]">
-            <p class="text-sm font-medium text-graphite dark:text-dark-text">
-              {$t('users.privateHome.inviteModal.guestTitle')}
-            </p>
-            <p class="mt-2 text-sm leading-relaxed text-black/60 dark:text-white/60">
-              {$t('users.privateHome.inviteModal.guestBody')}
-            </p>
-          </div>
+        <div class="mt-5 rounded-xl bg-white p-4 dark:bg-white/[0.08]">
+          <h3 class="font-semibold text-graphite dark:text-dark-text">
+            {$t('users.privateHome.inviteModal.guestTitle')}
+          </h3>
+          <p class="mt-1 leading-relaxed text-black/65 dark:text-white/65">
+            {$t('users.privateHome.inviteModal.guestBody')}
+          </p>
         </div>
 
-        <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
+        <div class="mt-5 flex gap-3 max-sm:[&>button]:flex-1 sm:mt-6 sm:justify-end">
           <button
             type="button"
             on:click={closeInviteInfo}

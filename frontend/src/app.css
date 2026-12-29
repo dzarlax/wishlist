@@ -230,14 +230,54 @@ body {
   background: var(--cover);
 }
 
+/*
+ * Buttons on the cover are tags on its ribbon: opaque, so that the pattern does not show
+ * through, and centred on the ribbon. The main one is white. `top`, not a transform:
+ * a transform would become the containing block of the menu's fixed bottom sheet.
+ */
+.on-cover > div {
+  position: relative;
+  top: 1rem;
+  transition: top 0.2s;
+}
+
+.on-cover.scrolled > div {
+  top: 0;
+}
+
+@media (width >= 40rem) {
+  .on-cover > div,
+  .on-cover.scrolled > div {
+    top: 1.125rem;
+  }
+}
+
 .on-cover > div > button,
 .on-cover > div > .relative > button:not(.fixed) {
+  background: color-mix(in srgb, var(--cover) 68%, #000);
   color: #fff;
 }
 
 .on-cover > div > button:hover,
 .on-cover > div > .relative > button:not(.fixed):hover {
-  background: rgb(255 255 255 / 0.15);
+  background: color-mix(in srgb, var(--cover) 52%, #000);
+}
+
+.on-cover > div > button.cover-main {
+  background: #fff;
+  color: color-mix(in srgb, var(--cover) 75%, #000);
+}
+
+.on-cover > div > button.cover-main:hover {
+  background: #ededf0;
+}
+
+.dark .on-cover > div > button.cover-main {
+  background: #d8d8dc;
+}
+
+.dark .on-cover > div > button.cover-main:hover {
+  background: #fff;
 }
 
 @keyframes sheet-in {

@@ -312,8 +312,6 @@
     "kicker": "Liste želja na jednom mestu",
     "title": "Čija lista želja?",
     "subtitle": "Otvorite pravu listu želja, izaberite poklon i rezervišite ga. Vlasnici se prijavljuju u svoju listu da upravljaju poklonima.",
-    "noUsers": "Nema korisnika",
-    "noUsersDescription": "Još nema dostupnih lista želja. Nove liste se dodaju pozivnicom administratora.",
     "backToUsers": "Sve liste želja",
     "backToHome": "Početna",
     "wishlistOf": "Lista želja: {name}",
@@ -348,12 +346,23 @@
         "body": "Jedna lista, ali je ne vide svi isto. Promenite stranu i uporedite."
       },
       "inviteModal": {
-        "title": "Kako dobiti pozivnicu",
-        "body": "Nova lista želja može da se napravi uz pozivnicu bilo kog člana.",
-        "ownerTitle": "Želim svoju listu želja",
-        "ownerBody": "Zatražite pozivnicu od nekoga ko ovde već ima listu želja, na primer od osobe koja vam je poslala link. Uz pozivnicu pravite nalog i skupljate želje u jednu listu.",
-        "guestTitle": "Ja sam gost",
-        "guestBody": "Registracija nije potrebna. Otvorite link koji je poslao vlasnik liste, izaberite poklon i rezervišite ga tajnim kodom.",
+        "title": "Kako do svoje liste želja",
+        "steps": {
+          "ask": {
+            "title": "Zatražite link od prijatelja",
+            "body": "Može bilo ko ko ovde već ima listu želja, na primer osoba koja vam je poslala svoju. Neka otvori meni „…“ i izabere „{menu}“."
+          },
+          "open": {
+            "title": "Otvorite link i napravite nalog",
+            "body": "Potrebni su samo ime, adresa liste i lozinka. Link važi jednom i 7 dana."
+          },
+          "add": {
+            "title": "Dodajte želje",
+            "body": "I pošaljite listu onima koji pitaju šta da vam poklone."
+          }
+        },
+        "guestTitle": "Želite samo da poklonite nešto?",
+        "guestBody": "Nalog nije potreban. Otvorite link liste želja, izaberite poklon i smislite tajni kod.",
         "close": "Razumem"
       },
       "demo": {
@@ -407,26 +416,12 @@
       },
       "finale": {
         "title": "Napravite svoju listu",
-        "body": "Novi članovi dolaze uz pozivnicu. Zatražite je od osobe koja vam je poslala link svoje liste."
+        "body": "Zatražite pozivnicu od osobe koja vam je poslala svoju listu. Može da vas pozove svaki član."
       }
     },
     "guestNote": {
       "title": "Za goste",
       "body": "Poklon možete rezervisati svojim imenom i tajnim kodom. Sačuvajte kod da kasnije otkažete rezervaciju ili označite kupovinu."
-    },
-    "service": {
-      "givers": {
-        "title": "Ako birate poklon",
-        "body": "Otvorite pravu listu želja, izaberite dostupan poklon, rezervišite ga i sačuvajte tajni kod."
-      },
-      "owners": {
-        "title": "Ako je ovo vaša lista",
-        "body": "Prijavite se da dodajete poklone, menjate detalje, arhivirate primljeno i koristite AI ako je pristup uključen."
-      },
-      "privacy": {
-        "title": "Šta ostaje privatno",
-        "body": "Rezervacije se kontrolišu tajnim kodovima. Radnje vlasnika traže prijavu, a nove liste se dodaju pozivnicom."
-      }
     },
     "howItWorks": {
       "kicker": "Kako radi",
@@ -443,11 +438,6 @@
         "title": "Ažurirajte status",
         "body": "Istim tajnim kodom možete otkazati rezervaciju ili označiti poklon kao kupljen."
       }
-    },
-    "join": {
-      "kicker": "Nove liste želja",
-      "title": "Želite svoju listu?",
-      "body": "Novi vlasnici lista se dodaju pozivnicom. Ako želite svoju listu ovde, obratite se administratoru."
     },
     "features": {
       "links": {
