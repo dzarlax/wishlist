@@ -1,5 +1,42 @@
-const cheerio = require('cheerio');
+const { Parser } = require('htmlparser2');
 const { fetchPublicHtml } = require('./publicFetch');
+
+// Tag values in order of preference, keyed as collected by readTags().
+const SOURCES = {
+  title: ['property:og:title', 'name:twitter:title', 'title'],
+  description: ['property:og:description', 'name:twitter:description', 'name:description'],
+  image: ['property:og:image', 'name:twitter:image', 'link:image_src'],
+  url: ['property:og:url']
+};
+
+/** Collect the first value of every meta tag, <link rel="image_src"> and <title>, without building a DOM. */
+function readTags(html) {
+  const tags = new Map();
+  const add = (key, value) => { if (value && !tags.has(key)) tags.set(key, value); };
+  let title = null;
+
+  const parser = new Parser({
+    onopentag(name, attributes) {
+      if (name === 'meta') {
+        if (attributes.property) add(`property:${attributes.property}`, attributes.content);
+        if (attributes.name) add(`name:${attributes.name}`, attributes.content);
+      } else if (name === 'link' && attributes.rel === 'image_src') {
+        add('link:image_src', attributes.href);
+      } else if (name === 'title') {
+        title = '';
+      }
+    },
+    ontext(text) { if (title !== null) title += text; },
+    onclosetag(name) {
+      if (name !== 'title' || title === null) return;
+      add('title', title);
+      title = null;
+    }
+  });
+  parser.write(html);
+  parser.end();
+  return tags;
+}
 
 /**
  * Extract Open Graph / meta tag metadata from a URL.
@@ -7,22 +44,14 @@ const { fetchPublicHtml } = require('./publicFetch');
  */
 async function extractMetadata(url, { fetchHtml = fetchPublicHtml } = {}) {
   const { html } = await fetchHtml(url);
-  const $ = cheerio.load(html);
+  const tags = readTags(html);
+  const pick = field => SOURCES[field].map(key => tags.get(key)).find(Boolean) || null;
 
   const metadata = {
-    title: $('meta[property="og:title"]').attr('content') ||
-            $('meta[name="twitter:title"]').attr('content') ||
-            $('title').text() ||
-            null,
-    description: $('meta[property="og:description"]').attr('content') ||
-                 $('meta[name="twitter:description"]').attr('content') ||
-                 $('meta[name="description"]').attr('content') ||
-                 null,
-    image: $('meta[property="og:image"]').attr('content') ||
-           $('meta[name="twitter:image"]').attr('content') ||
-           $('link[rel="image_src"]').attr('href') ||
-           null,
-    url: $('meta[property="og:url"]').attr('content') || url
+    title: pick('title'),
+    description: pick('description'),
+    image: pick('image'),
+    url: pick('url') || url
   };
 
   // Resolve relative image URLs

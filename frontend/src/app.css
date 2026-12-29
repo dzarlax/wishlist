@@ -21,19 +21,30 @@ h1, h2, h3, h4, h5, h6 {
 
 @theme {
   /* Colors */
-  --color-ivory: #FCFAF7;
+  /* Page ground and list rows follow the system look of phones */
+  --color-ivory: #F2F2F7;
+  --color-sheet-dark: #1C1C1E;
+  --color-accent-50: #EEF6F1;
+  --color-accent-100: #DDEEE4;
+  --color-accent-200: #BFDDCD;
+  --color-accent-300: #7BD3A8;
+  --color-accent-400: #278059;
+  --color-accent-500: #1F7A55;
+  --color-accent-600: #1B6B4A;
+  --color-accent-700: #17593E;
+  --color-accent-900: #123D2C;
   --color-graphite: #1A1A1E;
-  --color-dark-bg: #0D0D0F;
+  --color-dark-bg: #000000;
   --color-dark-text: #F5F5F5;
   --color-surface: #E8E6E3;
   --color-surface-dark: #1A1D21;
   --color-surface-hover: #F5F5F3;
   --color-surface-hover-dark: #25282D;
 
-  /* Shadows - multi-layered for "soft landing" effect */
-  --shadow-editorial: 0_4px_6px_-1px_rgba(0,0,0,0.1),0_2px_4px_-2px_rgba(0,0,0,0.06);
-  --shadow-editorial-lg: 0_8px_30px_rgb(0,0,0,0.04),0_1px_2px_rgba(0,0,0,0.06);
-  --shadow-raised: 0_4px_6px_-1px_rgba(0,0,0,0.1),0_2px_4px_-2px_rgba(0,0,0,0.06);
+  /* Only things that float above the page (menus, dialogs, toasts) have a shadow */
+  --shadow-editorial: 0 0 #0000;
+  --shadow-editorial-lg: 0 0 #0000;
+  --shadow-raised: 0 10px 40px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.08);
 
   /* Spacing scale */
   --spacing-input: 17px;
@@ -45,7 +56,7 @@ h1, h2, h3, h4, h5, h6 {
   --spacing-xl: 23px;
 
   /* Border radius */
-  --radius-modal: 12px;
+  --radius-modal: 16px;
   --radius-btn-icon: 9999px;
 
   /* Component widths */
@@ -63,4 +74,91 @@ h1, h2, h3, h4, h5, h6 {
 body {
   margin: 0;
   min-height: 100vh;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-500);
+  outline-offset: 2px;
+}
+
+/* Phones: dialogs, menus and filters are sheets attached to the bottom edge. */
+@media (width < 40rem) {
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-backdrop > [role='dialog'] {
+    max-width: none;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 1.5rem);
+    border: 0;
+    border-radius: 1rem 1rem 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    overscroll-behavior: contain;
+  }
+
+  .modal-backdrop > [role='dialog']::before,
+  .bottom-sheet::before {
+    content: '';
+    display: block;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 0.3125rem;
+    margin: 0.5rem auto 0;
+    border-radius: 1rem;
+    background: rgb(128 128 128 / 0.45);
+  }
+
+  .bottom-sheet {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 50;
+    width: auto;
+    border-radius: 1rem 1rem 0 0;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+    animation: sheet-in 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  /* Gifts are rows of one list */
+  .gift-list {
+    overflow: hidden;
+    border-radius: 0.75rem;
+  }
+
+  .gift-list > * + * {
+    position: relative;
+  }
+
+  .gift-list > * + *::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 5.25rem;
+    z-index: 1;
+    height: 1px;
+    background: rgb(128 128 128 / 0.25);
+  }
+
+  /* Smaller text makes iOS zoom the page when a field gets focus */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

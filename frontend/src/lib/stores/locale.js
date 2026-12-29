@@ -52,3 +52,10 @@ function getBrowserLocale() {
 }
 
 export const locale = createLocaleStore();
+
+// Screen readers choose pronunciation by this attribute. Serbian texts use Latin script.
+if (isBrowser) {
+  locale.subscribe((value) => {
+    document.documentElement.lang = value === 'sr' ? 'sr-Latn' : value;
+  });
+}

@@ -94,7 +94,11 @@ function createOidcAuth({ settings, userModel, generateToken, logger = console, 
       for (const [pendingState, flow] of flows) {
         if (flow.expiresAt <= now()) flows.delete(pendingState);
       }
-      if (flows.size >= MAX_PENDING_FLOWS) throw new Error('flow_limit');
+      // Evict the oldest flows instead of refusing new logins when the store is full.
+      for (const pendingState of flows.keys()) {
+        if (flows.size < MAX_PENDING_FLOWS) break;
+        flows.delete(pendingState);
+      }
       flows.set(state, {
         state,
         nonce,

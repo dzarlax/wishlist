@@ -6,6 +6,7 @@
   import { locale } from './lib/stores/locale.js';
   import { auth } from './lib/stores/auth.js';
   import {
+    fetchUser,
     fetchUsers,
     fetchUserGifts,
     fetchCategories,
@@ -26,6 +27,8 @@
   import SecretCodeModal from './lib/SecretCodeModal.svelte';
   import SettingsModal from './lib/SettingsModal.svelte';
   import HomePage from './lib/HomePage.svelte';
+  import Icon from './lib/components/Icon.svelte';
+  import MembersPage from './lib/MembersPage.svelte';
   import ToastContainer from './lib/components/ToastContainer.svelte';
   import { t } from './lib/utils/i18n.js';
 
@@ -55,10 +58,12 @@
   // Multi-user state
   let users = [];
   let currentUser = null;
+  let notFoundSlug = null;
+  let resolvingSlug = getSlugFromHash() !== null; // do not flash the home page meanwhile
   let inviteToken = null;
   let passwordResetToken = null;
   const resetPasswordHash = '#/reset-password/';
-  let usersLoading = true;
+  let usersLoading = false;
 
   let gifts = [];
   let loading = true;
@@ -85,6 +90,7 @@
   let selectedStatus = '';
   let selectedPriority = '';
   let sortBy = 'priority';
+  let showFilters = false; // phones only: collapsed so gifts are visible at once
   let showPurchased = false;
   let guestReservationIds = [];
 
@@ -138,8 +144,33 @@
     users = users.map((item, index) => (index === existingIndex ? { ...item, ...user } : item));
   }
 
+  // Guests have no list of members, and a member's list may be older than the account.
+  async function resolveUnknownSlug(slug) {
+    resolvingSlug = true;
+    let user = null;
+    let failed = false;
+    try {
+      user = await fetchUser(slug);
+    } catch (error) {
+      failed = error.status !== 404;
+      if (failed) toasts.error(error.message);
+    }
+    if (getSlugFromHash() !== slug) return;
+    resolvingSlug = false;
+    if (user) openWishlist(user);
+    else if (!failed) notFoundSlug = slug;
+  }
+
+  function openWishlist(user) {
+    currentUser = user;
+    loadGuestReservations(user.slug);
+    loadGifts();
+  }
+
   function handleHashChange() {
     const hash = window.location.hash;
+    notFoundSlug = null;
+    resolvingSlug = false;
     if (hash.startsWith(resetPasswordHash)) {
       inviteToken = null;
       showSettingsModal = false;
@@ -157,6 +188,12 @@
     }
 
     passwordResetToken = null;
+    if (hash.startsWith('#/login-error')) {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      toasts.error(
+        $t(hash.includes('rate_limited') ? 'serverErrors.RATE_LIMITED' : 'auth.ssoFailed')
+      );
+    }
     inviteToken = getInviteTokenFromHash();
     if (inviteToken) {
       currentUser = null;
@@ -165,14 +202,10 @@
     }
 
     const slug = getSlugFromHash();
-    if (slug && users.length > 0) {
-      const user = users.find((u) => u.slug === slug);
-      if (user) {
-        currentUser = user;
-        loadGuestReservations(user.slug);
-        loadGifts();
-        return;
-      }
+    if (slug) {
+      const user = [...users, currentUser].find((u) => u?.slug === slug);
+      if (user) return openWishlist(user);
+      resolveUnknownSlug(slug);
     }
     currentUser = null;
     guestReservationIds = [];
@@ -180,14 +213,17 @@
   }
 
   function closePasswordReset() {
-    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname + window.location.search
+    );
     handleHashChange();
   }
 
   onMount(async () => {
     if (window.location.hash.startsWith(resetPasswordHash)) handleHashChange();
     await auth.init();
-    await loadUsers();
     await loadReferenceData();
     handleHashChange();
     window.addEventListener('hashchange', handleHashChange);
@@ -199,10 +235,19 @@
     }
   });
 
+  // The list belongs to the session: load it after login, forget it after logout.
+  $: syncUsers(isAuthenticated);
+
+  function syncUsers(loggedIn) {
+    if (loggedIn) loadUsers();
+    else users = [];
+  }
+
   async function loadUsers() {
     usersLoading = true;
     try {
-      users = await fetchUsers();
+      const list = await fetchUsers();
+      if (isAuthenticated) users = list;
     } catch (error) {
       console.error('Error loading users:', error);
       users = [];
@@ -243,6 +288,10 @@
   }
 
   // Split gifts into active and gifted (archive)
+  $: activeFilterCount = [selectedCategory, selectedStatus, selectedPriority].filter(
+    Boolean
+  ).length;
+
   $: activeGifts = gifts.filter((gift) => gift.status !== 'gifted');
   $: giftedGifts = gifts.filter((gift) => gift.status === 'gifted');
 
@@ -348,6 +397,7 @@
 
   function handleHeaderMenuKeydown(event) {
     if (event.key === 'Escape') {
+      showFilters = false;
       closeHeaderMenu();
     }
   }
@@ -510,8 +560,7 @@
     await copyWishlistLink();
   }
 
-  async function onInviteRegistered(event) {
-    await loadUsers();
+  function onInviteRegistered(event) {
     navigateToUser(event.detail);
   }
 </script>
@@ -521,280 +570,345 @@
 <div class="min-h-screen bg-ivory dark:bg-dark-bg transition-colors duration-300">
   <ToastContainer />
 
-  <div class="px-6 sm:px-7 py-6 sm:py-7">
-    <!-- Header -->
-    <header class="flex flex-col gap-4 mb-6 sm:mb-7 lg:flex-row lg:items-center lg:justify-between">
-      <div class="flex min-w-0 items-center gap-3">
-        {#if currentUser && users.length > 1}
-          <button
-            on:click={navigateToUserList}
-            class="h-9 px-3 rounded-full text-xs bg-black/5 dark:bg-white/5 text-black/60 dark:text-white/60 hover:bg-black/10 dark:hover:bg-white/10 transition-all"
-            title={$t('users.backToHome')}
-          >
-            ← {$t('users.backToHome')}
-          </button>
-        {/if}
-        <h1
-          class="text-2xl sm:text-3xl font-medium tracking-tighter text-graphite dark:text-dark-text"
-          style="letter-spacing: -0.02em;"
+  <!-- Header: a navigation bar that stays on top on phones -->
+  <header
+    class="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 bg-ivory px-2 pt-[env(safe-area-inset-top)] dark:bg-dark-bg sm:static sm:px-7 sm:pt-7"
+  >
+    <div class="flex min-w-0 items-center gap-1 sm:gap-3">
+      {#if currentUser || notFoundSlug}
+        <button
+          on:click={navigateToUserList}
+          class="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full text-sm font-medium text-accent-600 transition-colors hover:bg-black/[0.05] active:bg-black/[0.08] dark:text-accent-300 dark:hover:bg-white/[0.08] sm:-ml-2 sm:pl-2 sm:pr-4"
         >
-          {#if currentUser}
-            {currentUser.avatar_emoji || '🎁'} {currentUser.name}
-          {:else}
-            🎁 Wishlist
-          {/if}
-        </h1>
-      </div>
-
-      <div class="flex items-center gap-2 lg:justify-end">
-        {#if isOwner}
-          <button
-            on:click={openAddModal}
-            class="h-10 flex items-center gap-2 bg-indigo-600 dark:bg-indigo-500 hover:bg-indigo-500 dark:hover:bg-indigo-400 text-white px-4 sm:px-5 rounded-full shadow-editorial transition-all duration-200 text-sm font-medium tracking-tighter hover:shadow-editorial-lg hover:-translate-y-0.5 active:translate-y-0"
+          <Icon name="back" size={24} />
+          <span class="sr-only sm:not-sr-only"
+            >{$t(isAuthenticated ? 'users.backToUsers' : 'users.backToHome')}</span
           >
-            <span class="text-base">+</span>
-            <span>{$t('app.addButton')}</span>
-          </button>
-          <button
-            on:click={copyWishlistLink}
-            class="h-10 w-10 sm:w-auto sm:px-4 rounded-full bg-white/70 dark:bg-white/[0.06] hover:bg-white dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.08] shadow-editorial transition-all duration-200 flex items-center justify-center gap-2 text-sm font-medium text-graphite dark:text-dark-text active:scale-95"
-            title={$t('users.copyWishlistLink')}
-            aria-label={$t('users.copyWishlistLink')}
-          >
-            <span>🔗</span>
-            <span class="hidden sm:inline">{$t('users.copyWishlistLink')}</span>
-          </button>
-        {:else if currentUser && !authLoading && !isAuthenticated}
-          <button
-            on:click={handleLogin}
-            class="h-10 rounded-full bg-indigo-600 px-4 text-sm font-medium tracking-tighter text-white shadow-editorial transition-all duration-200 hover:-translate-y-0.5 hover:bg-indigo-500 hover:shadow-editorial-lg active:translate-y-0 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-          >
-            {$t('auth.login')}
-          </button>
+        </button>
+      {/if}
+      <h1
+        class="line-clamp-2 min-w-0 break-words text-lg font-semibold leading-tight text-graphite dark:text-dark-text sm:text-3xl {currentUser ||
+        notFoundSlug
+          ? ''
+          : 'pl-2 sm:pl-0'}"
+      >
+        {#if currentUser}
+          {currentUser.avatar_emoji || ''} {currentUser.name}
+        {:else}
+          Wishlist
         {/if}
+      </h1>
+    </div>
 
-        <div class="relative" bind:this={headerMenuEl}>
+    <div class="flex shrink-0 items-center gap-1 sm:gap-2">
+      {#if isOwner}
+        <button
+          on:click={copyWishlistLink}
+          class="hidden h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-graphite transition-colors hover:bg-black/[0.05] dark:text-dark-text dark:hover:bg-white/[0.10] sm:flex"
+        >
+          <Icon name="link" size={18} />
+          {$t('users.copyWishlistLink')}
+        </button>
+        <button
+          on:click={openAddModal}
+          class="flex h-11 w-11 items-center justify-center gap-2 rounded-full text-sm font-semibold text-accent-600 transition-colors active:bg-black/[0.08] dark:text-accent-300 sm:h-10 sm:w-auto sm:bg-accent-600 sm:pl-3 sm:pr-5 sm:text-white sm:hover:bg-accent-500 dark:sm:bg-accent-500 dark:sm:text-white dark:sm:hover:bg-accent-400"
+        >
+          <Icon name="plus" size={24} />
+          <span class="sr-only sm:not-sr-only">{$t('app.addButton')}</span>
+        </button>
+      {:else if !authLoading && !isAuthenticated && currentUser}
+        <button
+          on:click={handleLogin}
+          class="h-11 rounded-full px-3 font-medium text-accent-600 transition-colors hover:bg-black/[0.05] active:bg-black/[0.08] dark:text-accent-300 dark:hover:bg-white/[0.08]"
+        >
+          {$t('auth.login')}
+        </button>
+      {/if}
+
+      <div class="relative" bind:this={headerMenuEl}>
+        <button
+          on:click={(event) => {
+            event.stopPropagation();
+            showHeaderMenu = !showHeaderMenu;
+          }}
+          class="flex h-11 w-11 items-center justify-center rounded-full text-graphite transition-colors hover:bg-black/[0.05] active:bg-black/[0.08] dark:text-dark-text dark:hover:bg-white/[0.10]"
+          title={$t('filters.more')}
+          aria-expanded={showHeaderMenu}
+          aria-label={$t('filters.more')}
+        >
+          <Icon name="more" size={24} />
+        </button>
+
+        {#if showHeaderMenu}
           <button
-            on:click={(event) => {
-              event.stopPropagation();
-              showHeaderMenu = !showHeaderMenu;
-            }}
-            class="h-10 w-10 rounded-full bg-white/70 dark:bg-white/[0.06] hover:bg-white dark:hover:bg-white/[0.10] border border-black/[0.08] dark:border-white/[0.08] shadow-editorial transition-all duration-200 flex items-center justify-center text-graphite dark:text-dark-text active:scale-95"
-            title={$t('filters.more')}
-            aria-expanded={showHeaderMenu}
-            aria-label={$t('filters.more')}
+            type="button"
+            class="fixed inset-0 z-40 bg-black/40 sm:hidden"
+            aria-label={$t('actions.close')}
+            tabindex="-1"
+            on:click={closeHeaderMenu}
+          ></button>
+          <div
+            class="bottom-sheet bg-white shadow-raised dark:bg-sheet-dark sm:absolute sm:right-0 sm:top-12 sm:z-40 sm:w-64 sm:rounded-xl sm:py-1 dark:sm:bg-[#2c2c2e]"
+            role="menu"
           >
-            ⋯
-          </button>
+            {#if currentUser}
+              <button
+                on:click={copyWishlistLinkFromMenu}
+                class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-graphite transition-colors hover:bg-black/[0.04] active:bg-black/[0.08] dark:text-dark-text dark:hover:bg-white/[0.06] sm:min-h-11 sm:text-sm"
+                role="menuitem"
+              >
+                <Icon name="link" />
+                {$t('users.copyWishlistLink')}
+              </button>
+            {/if}
 
-          {#if showHeaderMenu}
-            <div
-              class="fixed left-6 right-6 top-24 z-40 w-auto overflow-hidden rounded-[14px] border border-black/[0.08] bg-white shadow-editorial-lg dark:border-white/[0.10] dark:bg-[#202226] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-64"
-              role="menu"
+            {#if isAuthenticated}
+              <button
+                on:click={() => {
+                  closeHeaderMenu();
+                  showSettingsModal = true;
+                }}
+                class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-graphite transition-colors hover:bg-black/[0.04] active:bg-black/[0.08] dark:text-dark-text dark:hover:bg-white/[0.06] sm:min-h-11 sm:text-sm"
+                role="menuitem"
+              >
+                <Icon name="settings" />
+                {$t('settings.title')}
+              </button>
+            {/if}
+            <button
+              on:click={() => {
+                theme.set(currentTheme === 'dark' ? 'light' : 'dark');
+                closeHeaderMenu();
+              }}
+              class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-graphite transition-colors hover:bg-black/[0.04] active:bg-black/[0.08] dark:text-dark-text dark:hover:bg-white/[0.06] sm:min-h-11 sm:text-sm"
+              role="menuitem"
             >
-              {#if currentUser}
-                <button
-                  on:click={copyWishlistLinkFromMenu}
-                  class="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-graphite transition-colors hover:bg-black/[0.04] dark:text-dark-text dark:hover:bg-white/[0.06]"
-                  role="menuitem"
+              <Icon name={currentTheme === 'dark' ? 'sun' : 'moon'} />
+              {$t(`theme.${currentTheme === 'dark' ? 'light' : 'dark'}Theme`)}
+            </button>
+            {#if isAuthenticated}
+              <button
+                on:click={() => {
+                  closeHeaderMenu();
+                  handleLogout();
+                }}
+                class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-graphite transition-colors hover:bg-black/[0.04] active:bg-black/[0.08] dark:text-dark-text dark:hover:bg-white/[0.06] sm:min-h-11 sm:text-sm"
+                role="menuitem"
+              >
+                <Icon name="logout" />
+                <span class="shrink-0">{$t('auth.logout')}</span>
+                <span class="min-w-0 truncate text-black/60 dark:text-white/60"
+                  >{authUser?.name || ''}</span
                 >
-                  <span>🔗</span>
-                  <span>{$t('users.copyWishlistLink')}</span>
-                </button>
-              {/if}
+              </button>
+            {/if}
 
-              {#if isAuthenticated}
+            <div
+              class="mx-4 my-2 flex rounded-lg bg-black/[0.06] p-0.5 dark:bg-white/[0.10]"
+              role="group"
+              aria-label={$t('language.switch')}
+            >
+              {#each [['ru', 'Русский'], ['en', 'English'], ['sr', 'Srpski']] as [code, name] (code)}
                 <button
-                  on:click={() => {
-                    closeHeaderMenu();
-                    showSettingsModal = true;
-                  }}
-                  class="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-graphite transition-colors hover:bg-black/[0.04] dark:text-dark-text dark:hover:bg-white/[0.06]"
-                  role="menuitem"
+                  on:click={() => locale.set(code)}
+                  aria-pressed={code === $locale}
+                  class="h-10 flex-1 rounded-md text-sm transition-colors sm:h-8 sm:text-xs {code ===
+                  $locale
+                    ? 'bg-white font-medium text-graphite shadow-sm dark:bg-white/[0.20] dark:text-white'
+                    : 'text-black/65 dark:text-white/65'}"
+                  type="button"
                 >
-                  <span>⚙️</span>
-                  <span>{$t('settings.title')}</span>
+                  {name}
                 </button>
-                <button
-                  on:click={() => {
-                    closeHeaderMenu();
-                    handleLogout();
-                  }}
-                  class="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-graphite transition-colors hover:bg-black/[0.04] dark:text-dark-text dark:hover:bg-white/[0.06]"
-                  role="menuitem"
-                >
-                  <span>✕</span>
-                  <span>{authUser?.name || $t('auth.logout')}</span>
-                </button>
-              {/if}
-
-              <div class="border-t border-black/[0.06] px-3 py-2 dark:border-white/[0.08]">
-                <div class="flex items-center justify-between gap-3">
-                  <div
-                    class="flex items-center gap-1 rounded-full bg-black/[0.04] p-1 dark:bg-white/[0.06]"
-                    aria-label={$t('language.switch')}
-                  >
-                    {#each ['ru', 'en', 'sr'] as code (code)}
-                      <button
-                        on:click={() => locale.set(code)}
-                        class="h-7 rounded-full px-2 text-xs font-medium uppercase transition-colors {code ===
-                        $locale
-                          ? 'bg-white text-graphite shadow-sm dark:bg-white/[0.14] dark:text-white'
-                          : 'text-black/55 hover:text-black dark:text-white/55 dark:hover:text-white'}"
-                        type="button"
-                      >
-                        {code}
-                      </button>
-                    {/each}
-                  </div>
-                  <button
-                    on:click={() => {
-                      theme.set(currentTheme === 'dark' ? 'light' : 'dark');
-                      closeHeaderMenu();
-                    }}
-                    class="h-8 w-8 flex-shrink-0 rounded-full bg-black/[0.04] hover:bg-black/[0.07] text-sm text-graphite transition-all dark:bg-white/[0.06] dark:text-dark-text dark:hover:bg-white/[0.10]"
-                    title={$t(`theme.${currentTheme === 'dark' ? 'light' : 'dark'}Theme`)}
-                    aria-label={$t(`theme.${currentTheme === 'dark' ? 'light' : 'dark'}Theme`)}
-                  >
-                    {currentTheme === 'dark' ? '☀️' : '🌙'}
-                  </button>
-                </div>
-              </div>
+              {/each}
             </div>
-          {/if}
-        </div>
+          </div>
+        {/if}
       </div>
-    </header>
+    </div>
+  </header>
 
+  <main class="px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-2 sm:px-7 sm:pt-6">
     {#if passwordResetToken !== null}
       {#key passwordResetToken}
         <PasswordReset token={passwordResetToken} on:close={closePasswordReset} />
       {/key}
     {:else if inviteToken}
       <InviteRegistration token={inviteToken} on:registered={onInviteRegistered} />
+    {:else if notFoundSlug}
+      <div class="py-14 text-center">
+        <h2 class="text-xl font-medium text-graphite dark:text-dark-text">
+          {$t('users.notFound')}
+        </h2>
+        <p class="mt-2 text-sm text-black/60 dark:text-white/60">
+          {$t('users.notFoundDescription')}
+        </p>
+        <button
+          on:click={navigateToUserList}
+          class="mt-5 h-10 rounded-full bg-black/5 px-4 text-sm font-medium text-graphite transition-all hover:bg-black/10 dark:bg-white/5 dark:text-dark-text dark:hover:bg-white/10"
+        >
+          {$t(isAuthenticated ? 'users.backToUsers' : 'users.backToHome')}
+        </button>
+      </div>
+    {:else if resolvingSlug}
+      <p class="py-14 text-center text-sm text-black/60 dark:text-white/60">{$t('app.loading')}</p>
+    {:else if !currentUser && isAuthenticated}
+      <MembersPage {users} currentUserId={authUser?.id} loading={usersLoading} />
+    {:else if !currentUser && authLoading && auth.getToken()}
+      <!-- Restoring the session: do not flash the guest page -->
+      <p class="py-14 text-center text-sm text-black/60 dark:text-white/60">{$t('app.loading')}</p>
     {:else if !currentUser}
-      <HomePage loading={usersLoading} on:login={handleLogin} />
+      <HomePage on:login={handleLogin} />
     {:else}
-      <!-- Search and Filters -->
-      <div
-        class="mb-6 sm:mb-7 rounded-[14px] border border-black/[0.06] bg-white/45 p-2.5 shadow-sm dark:border-white/[0.07] dark:bg-white/[0.03]"
-      >
-        <div class="flex flex-col gap-2 xl:flex-row xl:items-center">
-          <div class="relative min-w-0 xl:flex-1">
-            <input
-              type="text"
-              bind:value={searchQuery}
-              placeholder={$t('app.filterPlaceholder')}
-              class="h-10 w-full rounded-full border border-black/[0.08] bg-white/80 px-4 text-sm text-graphite transition-all placeholder-black/40 focus:border-indigo-500/30 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/[0.08] dark:bg-dark-bg/80 dark:text-dark-text dark:placeholder-white/40"
-            />
-          </div>
+      <!-- Search and filters. On phones the filters open as a sheet. -->
+      <div class="mb-4 flex flex-col gap-2 sm:mb-6 xl:flex-row xl:items-center">
+        <div class="flex min-w-0 gap-1 xl:flex-1">
+          <input
+            type="search"
+            bind:value={searchQuery}
+            placeholder={$t('app.filterPlaceholder')}
+            aria-label={$t('app.filterPlaceholder')}
+            class="h-11 w-full min-w-0 rounded-lg bg-black/[0.06] px-4 text-sm text-graphite placeholder-black/60 dark:bg-white/[0.10] dark:text-dark-text dark:placeholder-white/60 sm:h-10"
+          />
+          <button
+            type="button"
+            on:click={() => (showFilters = !showFilters)}
+            aria-expanded={showFilters}
+            aria-controls="gift-filters"
+            class="h-11 shrink-0 rounded-lg px-3 font-medium text-accent-600 active:bg-black/[0.08] dark:text-accent-300 sm:hidden"
+          >
+            {$t('filters.title')}{activeFilterCount ? ` (${activeFilterCount})` : ''}
+          </button>
+        </div>
 
-          <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center xl:flex-nowrap">
-            <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center xl:flex-nowrap">
+        {#if showFilters}
+          <button
+            type="button"
+            class="fixed inset-0 z-40 bg-black/40 sm:hidden"
+            aria-label={$t('actions.close')}
+            tabindex="-1"
+            on:click={() => (showFilters = false)}
+          ></button>
+        {/if}
+        <div
+          id="gift-filters"
+          class="{showFilters
+            ? 'bottom-sheet block'
+            : 'hidden'} bg-ivory dark:bg-sheet-dark sm:block sm:bg-transparent dark:sm:bg-transparent"
+        >
+          <div
+            class="flex flex-col gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2 sm:p-0"
+          >
+            <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
+              <span class="sm:sr-only">{$t('modals.add.category')}</span>
               <select
                 bind:value={selectedCategory}
-                class="h-9 min-w-0 px-3 bg-white dark:bg-dark-bg border border-black/[0.08] dark:border-white/[0.08] rounded-full text-xs text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer sm:w-auto"
+                class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
               >
                 <option value="">{$t('filters.allCategories')}</option>
                 {#each categoriesList as cat (cat.code)}
-                  <option value={cat.code}>{cat.emoji} {cat.name}</option>
+                  <option value={cat.code}>{cat.name}</option>
                 {/each}
               </select>
-
+            </label>
+            <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
+              <span class="sm:sr-only">{$t('filters.status')}</span>
               <select
                 bind:value={selectedStatus}
-                class="h-9 min-w-0 px-3 bg-white dark:bg-dark-bg border border-black/[0.08] dark:border-white/[0.08] rounded-full text-xs text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer sm:w-auto"
+                class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
               >
                 <option value="">{$t('filters.allStatuses')}</option>
-                <option value="available">✨ {$t('status.available')}</option>
-                <option value="reserved">🔒 {$t('status.reserved')}</option>
-                <option value="purchased">✅ {$t('status.purchased')}</option>
+                <option value="available">{$t('status.available')}</option>
+                <option value="reserved">{$t('status.reserved')}</option>
+                <option value="purchased">{$t('status.purchased')}</option>
               </select>
-
+            </label>
+            <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
+              <span class="sm:sr-only">{$t('modals.add.priority')}</span>
               <select
                 bind:value={selectedPriority}
-                class="h-9 min-w-0 px-3 bg-white dark:bg-dark-bg border border-black/[0.08] dark:border-white/[0.08] rounded-full text-xs text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer sm:w-auto"
+                class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
               >
                 <option value="">{$t('filters.allPriorities')}</option>
                 {#each prioritiesList as prio (prio.code)}
-                  <option value={prio.code}>{prio.emoji} {prio.name}</option>
+                  <option value={prio.code}>{prio.name}</option>
                 {/each}
               </select>
-            </div>
-
-            <div
-              class="flex items-center gap-2 border-t border-black/[0.08] pt-2 dark:border-white/[0.08] sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0"
-            >
+            </label>
+            <label class="flex flex-col gap-1.5 text-sm text-black/60 dark:text-white/60">
+              <span class="sm:sr-only">{$t('filters.sortBy')}</span>
               <select
                 bind:value={sortBy}
-                class="h-9 min-w-0 px-3 bg-white dark:bg-dark-bg border border-black/[0.08] dark:border-white/[0.08] rounded-full text-xs text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition-all cursor-pointer sm:w-auto"
+                class="h-11 w-full min-w-0 cursor-pointer rounded-lg bg-white px-3 text-sm text-graphite dark:bg-white/[0.08] dark:text-dark-text sm:h-10 sm:w-auto"
               >
-                <option value="priority">🔥 {$t('filters.sortByPriority')}</option>
-                <option value="name">🔤 {$t('filters.sortByName')}</option>
-                <option value="price">💰 {$t('filters.sortByPrice')}</option>
-                <option value="created_at">📅 {$t('filters.sortByDate')}</option>
+                <option value="priority">{$t('filters.sortByPriority')}</option>
+                <option value="name">{$t('filters.sortByName')}</option>
+                <option value="price">{$t('filters.sortByPrice')}</option>
+                <option value="created_at">{$t('filters.sortByDate')}</option>
               </select>
-
-              {#if searchQuery || selectedCategory || selectedStatus || selectedPriority || sortBy !== 'priority'}
-                <button
-                  on:click={clearFilters}
-                  class="h-9 px-3 rounded-full text-xs bg-black/5 dark:bg-white/5 text-black/60 dark:text-white/60 hover:bg-black/10 dark:hover:bg-white/10 transition-all"
-                >
-                  ✕ {$t('actions.cancel')}
-                </button>
-              {/if}
-            </div>
+            </label>
+            {#if searchQuery || selectedCategory || selectedStatus || selectedPriority || sortBy !== 'priority'}
+              <button
+                on:click={clearFilters}
+                class="h-11 rounded-lg px-3 font-medium text-accent-600 hover:bg-black/[0.05] dark:text-accent-300 dark:hover:bg-white/[0.08] sm:h-10 sm:text-sm"
+              >
+                {$t('filters.reset')}
+              </button>
+            {/if}
+            <button
+              type="button"
+              on:click={() => (showFilters = false)}
+              class="h-12 rounded-full bg-accent-600 font-semibold text-white dark:bg-accent-500 sm:hidden"
+            >
+              {$t('actions.done')}
+            </button>
           </div>
         </div>
-
-        {#if filteredGifts.length !== activeGifts.length}
-          <p class="text-xs sm:text-sm text-black/60 dark:text-white/60 flex items-center gap-2">
-            <span class="inline-block w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
-            {$t('filters.resultsCount', { count: sortedGifts.length, total: activeGifts.length })}
-          </p>
-        {/if}
       </div>
+
+      {#if filteredGifts.length !== activeGifts.length}
+        <p class="mb-3 px-4 text-sm text-black/60 dark:text-white/60 sm:px-0">
+          {$t('filters.resultsCount', { count: sortedGifts.length, total: activeGifts.length })}
+        </p>
+      {/if}
 
       <!-- Loading State -->
       {#if loading}
-        <div class="flex items-center justify-center py-14">
-          <div class="text-center">
-            <div
-              class="inline-block animate-spin rounded-full h-12 w-12 border-[3px] border-indigo-500 border-t-transparent mb-4"
-            ></div>
-            <p class="text-black/40 dark:text-white/40">{$t('app.loading')}</p>
-          </div>
-        </div>
+        <p class="py-14 text-center text-black/60 dark:text-white/60">{$t('app.loading')}</p>
       {:else if gifts.length === 0}
         <div class="flex items-center justify-center py-14">
           <div class="text-center">
-            <div class="text-6xl mb-4 opacity-20">🎁</div>
-            <h3 class="text-xl font-medium tracking-tighter text-black/30 dark:text-white/30 mb-2">
+            <h3 class="mb-2 text-xl font-semibold text-graphite dark:text-dark-text">
               {$t('app.noGifts')}
             </h3>
-            <p class="text-black/50 dark:text-white/50 text-sm">{$t('app.noGiftsDescription')}</p>
+            <p class="text-black/60 dark:text-white/60 text-sm">
+              {$t(isOwner ? 'app.noGiftsDescription' : 'app.noGiftsGuest')}
+            </p>
           </div>
         </div>
       {:else if sortedGifts.length === 0}
         <div class="flex items-center justify-center py-14">
           <div class="text-center">
-            <div class="text-6xl mb-4 opacity-20">🔍</div>
-            <h3 class="text-xl font-medium tracking-tighter text-black/30 dark:text-white/30 mb-2">
-              {$t('app.noGifts')}
+            <h3 class="mb-2 text-xl font-semibold text-graphite dark:text-dark-text">
+              {$t('filters.nothingFound')}
             </h3>
-            <p class="text-black/50 dark:text-white/50 text-sm">{$t('app.noGiftsDescription')}</p>
+            <button
+              on:click={clearFilters}
+              class="mt-2 h-10 rounded-full bg-black/5 px-4 text-sm font-medium text-graphite transition-all hover:bg-black/10 dark:bg-white/5 dark:text-dark-text dark:hover:bg-white/10"
+            >
+              {$t('filters.reset')}
+            </button>
           </div>
         </div>
       {:else}
         <div
-          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 md:gap-5"
+          class="gift-list grid grid-cols-1 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4 2xl:grid-cols-5"
         >
-          {#each sortedGifts as gift, index (gift.id + gift.status)}
+          {#each sortedGifts as gift (gift.id + gift.status)}
             {@const cardSpan = getCardSpan(gift)}
             <div class={cardSpan.colSpan}>
               <GiftCard
                 {gift}
-                {index}
                 isLarge={cardSpan.isLarge}
                 {isOwner}
                 isGuestReservationOwner={isGuestReservationOwner(gift)}
@@ -817,27 +931,23 @@
         <div class="mt-8 sm:mt-10">
           <button
             on:click={() => (showPurchased = !showPurchased)}
-            class="flex items-center gap-2 text-sm text-black/50 dark:text-white/50 hover:text-black/70 dark:hover:text-white/70 transition-colors duration-200 mb-4"
+            aria-expanded={showPurchased}
+            class="mb-2 flex h-11 items-center gap-2 px-4 font-medium text-graphite dark:text-dark-text sm:px-0"
           >
-            <span class="text-xs transition-transform duration-200" class:rotate-90={showPurchased}
-              >&#9654;</span
-            >
             <span>{$t('filters.giftedSection')}</span>
-            <span class="px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/5 text-xs"
-              >{sortedGiftedGifts.length}</span
-            >
+            <span class="text-black/60 dark:text-white/60">{sortedGiftedGifts.length}</span>
+            <Icon name={showPurchased ? 'up' : 'down'} size={18} />
           </button>
 
           {#if showPurchased}
             <div transition:slide={{ duration: 300 }}>
               <div
-                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 md:gap-5 opacity-75"
+                class="gift-list grid grid-cols-1 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 lg:gap-5 xl:grid-cols-4 2xl:grid-cols-5"
               >
-                {#each sortedGiftedGifts as gift, index (gift.id)}
+                {#each sortedGiftedGifts as gift (gift.id)}
                   <div>
                     <GiftCard
                       {gift}
-                      {index}
                       isLarge={false}
                       {isOwner}
                       isGuestReservationOwner={isGuestReservationOwner(gift)}
@@ -857,7 +967,7 @@
         </div>
       {/if}
     {/if}
-  </div>
+  </main>
 </div>
 
 <!-- Modals -->
@@ -915,6 +1025,18 @@
     {isOwner}
     isGuestReservationOwner={isGuestReservationOwner(selectedGift)}
     on:close={() => (showViewModal = false)}
+    on:edit={() => {
+      showViewModal = false;
+      openEditModal(selectedGift);
+    }}
+    on:gifted={() => {
+      showViewModal = false;
+      handleMarkGifted(selectedGift);
+    }}
+    on:delete={() => {
+      showViewModal = false;
+      openDeleteModal(selectedGift);
+    }}
     on:reserve={() => {
       showViewModal = false;
       openReserveModal(selectedGift);

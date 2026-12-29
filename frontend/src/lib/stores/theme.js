@@ -25,21 +25,18 @@ function createThemeStore() {
     subscribe,
     set: (value) => {
       if (browser) {
-        console.log('Setting theme to:', value);
         localStorage.setItem('theme', value);
         if (value === 'dark') {
           document.documentElement.classList.add('dark');
         } else {
           document.documentElement.classList.remove('dark');
         }
-        console.log('Document classes:', document.documentElement.classList.toString());
       }
       set(value);
     },
     toggle: () => {
       update((current) => {
         const newTheme = current === 'dark' ? 'light' : 'dark';
-        console.log('Toggling theme from', current, 'to', newTheme);
         if (browser) {
           localStorage.setItem('theme', newTheme);
           if (newTheme === 'dark') {
@@ -47,10 +44,6 @@ function createThemeStore() {
           } else {
             document.documentElement.classList.remove('dark');
           }
-          console.log(
-            'Document classes after toggle:',
-            document.documentElement.classList.toString()
-          );
         }
         return newTheme;
       });
@@ -68,4 +61,13 @@ if (browser) {
   } else {
     document.documentElement.classList.remove('dark');
   }
+}
+
+// The browser bar around the page has the page colour, as in a native app.
+if (browser) {
+  theme.subscribe((value) => {
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', value === 'dark' ? '#000000' : '#F2F2F7');
+  });
 }

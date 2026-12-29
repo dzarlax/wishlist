@@ -12,14 +12,14 @@
 export const typography = {
   // Font sizes (using Tailwind scale)
   size: {
-    xs: 'text-xs',        // 12px
-    sm: 'text-sm',        // 14px
-    base: 'text-base',     // 16px
-    lg: 'text-lg',        // 18px
-    xl: 'text-xl',        // 20px
-    '2xl': 'text-2xl',      // 24px
-    '3xl': 'text-3xl',      // 30px
-    '4xl': 'text-4xl',      // 36px
+    xs: 'text-xs', // 12px
+    sm: 'text-sm', // 14px
+    base: 'text-base', // 16px
+    lg: 'text-lg', // 18px
+    xl: 'text-xl', // 20px
+    '2xl': 'text-2xl', // 24px
+    '3xl': 'text-3xl', // 30px
+    '4xl': 'text-4xl', // 36px
   },
 
   // Font weights
@@ -71,7 +71,7 @@ export const typography = {
     bodySm: 'text-xs',
 
     // Labels
-    label: 'text-xs font-semibold tracking-widest uppercase',
+    label: 'text-sm font-medium',
   },
 
   // Spacing for text elements

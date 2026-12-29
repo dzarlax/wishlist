@@ -55,6 +55,17 @@ export const t = derived(translationsStore, ($translations) => {
 });
 
 /**
+ * Message for an API error response: translated by its code, or the server text as a fallback.
+ * @param {{ error?: string, code?: string }} data - Error response body
+ * @param {string} fallback - Used when the response has neither
+ */
+export function getServerErrorMessage(data, fallback = '') {
+  let current;
+  translationsStore.subscribe((value) => (current = value))();
+  return current.serverErrors[data?.code] || data?.error || fallback;
+}
+
+/**
  * Get current locale code (non-reactive)
  * @returns {string} Current locale (e.g., 'ru', 'en')
  */
@@ -66,15 +77,28 @@ export function getCurrentLocale() {
   return current;
 }
 
+const intlLocales = { ru: 'ru-RU', sr: 'sr-RS', en: 'en-US' };
+
 /**
- * Format price - returns price as-is (supports custom text like "+ delivery" or custom currencies)
- * @param {string|number} price - Price value
- * @returns {string} Price text
+ * Price of a gift for the current locale. Older gifts have only text
+ * ("5000 ₽ + delivery"), which is returned as it is.
+ * @param {object} gift - Gift from the API
+ * @returns {string} Price text, empty when there is no price
  */
-// eslint-disable-next-line no-unused-vars
-export const formatPrice = derived(locale, ($locale) => (price) => {
-  if (!price) return '';
-  return price;
+export const formatPrice = derived(locale, ($locale) => (gift) => {
+  const { price_amount: amount, price_currency: currency } = gift;
+  if (amount == null || !currency) return gift.price_display || gift.price || '';
+  try {
+    return new Intl.NumberFormat(intlLocales[$locale] || 'en-US', {
+      style: 'currency',
+      currency,
+      currencyDisplay: 'narrowSymbol',
+      minimumFractionDigits: Number.isInteger(Number(amount)) ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return gift.price_display || ''; // not an ISO currency code
+  }
 });
 
 /**
@@ -88,13 +112,7 @@ export const formatDate = derived(locale, ($locale) => (dateString) => {
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return dateString;
 
-  const localeMap = {
-    ru: 'ru-RU',
-    sr: 'sr-RS',
-    en: 'en-US',
-  };
-
-  return new Intl.DateTimeFormat(localeMap[$locale] || 'en-US', {
+  return new Intl.DateTimeFormat(intlLocales[$locale] || 'en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

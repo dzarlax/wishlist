@@ -15,12 +15,13 @@ Minimalist design, dark/light theme support, multi-language interface (Russian, 
 - 🖼️ Image support (auto-extracted from product URLs via Open Graph metadata)
 - 🗑️ Delete gifts
 - 📱 Fully responsive design
-- 💾 SQLite storage (all data in `wishlist.db`)
+- 💾 SQLite storage (all data in `wishlist.db`) or PostgreSQL
 - 🎨 **Svelte + Tailwind CSS 4** — modern reactive UI
 - 🌙 **Theme toggle** (light/dark) with preference persistence
 - 🔔 **Toast notifications** for user feedback
 - 🌍 **Multi-language support**: Russian, English, Serbian
 - 🔐 **JWT authentication** with local password login and optional Authentik or generic OIDC SSO
+- 👥 **Member directory**: after login, the home page links to everyone's wishlist; guests see no list there
 - ✉️ **Invite-link registration** for adding new wishlist owners
 - 🛡️ **Admin approval controls** for invite creation, admin grants, and AI access
 
@@ -57,11 +58,13 @@ GEMINI_API_KEY=your_api_key_here
 
 For authenticated wishlist management, configure at least one bootstrap user:
 ```bash
-JWT_SECRET=replace_with_a_long_random_secret
-USERS=owner:Owner:change_me:🎁:owner@example.test
+JWT_SECRET=   # output of: openssl rand -hex 32
+USERS=owner:Owner:change_me_please:🎁:owner@example.test
 ```
 
-The first user in `USERS` is bootstrapped as an admin and receives AI access. Existing seeded users keep their password if it was changed in the app.
+`USERS` creates missing accounts at startup. If there is no admin yet, the first listed user becomes admin and receives AI access. Accounts that already exist are not overwritten: changes to name, emoji, email, password and access made in the app survive restarts.
+
+To use PostgreSQL instead of SQLite, set `DATABASE_URL=postgres://...`. To move existing data, start the app once against the empty database without `USERS`, stop it, then run `DATABASE_URL=postgres://... node scripts/migrate-sqlite-to-pg.js wishlist.db`.
 
 ### Production
 
@@ -74,8 +77,6 @@ npm start
 ```
 
 ### 🔒 Authentication, Invites, and AI Access
-
-The app supports the current authenticated flow and the older simple deployment style.
 
 Local password login remains available at `/api/auth/login` in every mode. It issues the app's own seven-day JWT and is independent of OIDC. Generic OIDC creates this app JWT after validating the provider identity; provider access tokens are never used as Wishlist API credentials. Generic OIDC requires one existing account with an exactly matching, unique email. A boolean `email_verified: true` from either the signed ID token or matching UserInfo is accepted; if both omit the claim, Wishlist trusts the configured issuer's email-verification policy. Any present false or malformed value is rejected. If the ID token includes an email, it must exactly match UserInfo's nonempty email, and UserInfo's `sub` must match the signed ID token's `sub`. Use only issuers that prevent users from self-asserting unverified email addresses. OIDC does not create accounts or change roles, profile data, or ownership. Legacy Authentik keeps its existing callback behavior.
 
@@ -110,20 +111,15 @@ The legacy Authentik integration remains available with `AUTHENTIK_ENABLED=true`
 
 **Email is optional.** Invite links may include an email hint, but registration does not require one.
 
-**Legacy fallback:**
-
-`ADMIN_PASSWORD` is still available for older deployments and migration compatibility:
-```bash
-ADMIN_PASSWORD="your_password" npm start
-```
-
-**Access rules when authentication is enabled:**
+**Access rules:**
 - Creating, editing, deleting, or archiving gifts requires the wishlist owner to be logged in.
-- AI gift parsing and translation require both login and `can_use_ai=true`.
-- Invite and user access management require `is_admin=true`.
+- AI gift parsing and translation require both login and `can_use_ai=true`. Each user can choose the language AI writes in (Settings → Profile); until then it follows the interface language.
+- Invites, user access and the shared category and priority lists require `is_admin=true`.
 - Reservation, unreserve, and purchased flows remain available to gift givers through secret codes.
 
-**Important production setting:** Always set a non-default `JWT_SECRET` in production.
+**Important production setting:** Always set `JWT_SECRET` in production. If it is missing or is one of the examples published in this repository, the app replaces it with a random one at every start, which logs everyone out.
+
+Passwords need at least 8 characters (at most 72 bytes). Changing or resetting a password ends all other sessions of that user.
 
 OIDC environment variables: `OIDC_ENABLED`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, and `APP_URL`. Use generic OIDC or legacy Authentik at a time. Password login and the existing local JWT remain available in either mode.
 
@@ -148,7 +144,7 @@ Language preference is saved in localStorage and persists across sessions. The a
 - **Express.js** — REST API
 - **sql.js** — SQLite in pure JavaScript (no native compilation)
 - **Google Generative AI (Gemini)** — AI-powered gift parsing from natural language or URLs
-- **cheerio** — Open Graph metadata extraction from product pages
+- **htmlparser2** — Open Graph metadata extraction from product pages
 - **node-fetch** — HTTP client for metadata extraction
 - **dotenv** — environment variables
 - **express-rate-limit** — rate limiting protection
@@ -175,7 +171,7 @@ wishlist/
 │       ├── 0001-initial-schema.js
 │       ├── 0002-add-category-codes.js
 │       ├── 0003-add-priority-codes.js
-│       └── 0004-cleanup-schema.js
+│       └── ...
 ├── package.json           # Root dependencies and scripts
 ├── .env                   # Environment variables
 ├── wishlist.db            # SQLite database
@@ -213,7 +209,6 @@ wishlist/
 │   ├── tests/               # Unit tests (Vitest)
 │   ├── package.json
 │   ├── vite.config.js       # Vite config + proxy
-│   ├── tailwind.config.js   # Tailwind config
 │   ├── postcss.config.js    # PostCSS config
 │   ├── vitest.config.js     # Vitest config
 │   └── svelte.config.js
@@ -255,7 +250,7 @@ wishlist/
 2. This code is saved in the database but **not displayed** in the UI
 3. Wishlist owner promises not to look at the database before the holiday
 4. Gift giver can cancel or change status only knowing the code
-5. After the holiday, the owner can see who gave what (if they want)
+5. The gift giver's name is optional. It is stored in the database but never returned by the API
 
 ## 🔄 Data Import
 
@@ -330,7 +325,10 @@ Update user access flags. Requires admin access.
 ```
 
 ### GET /api/users
-Get public wishlist owners.
+Get all wishlist owners: `id`, `slug`, `name`, `avatar_emoji`. Requires login.
+
+### GET /api/users/:slug
+Get one wishlist owner by address, with the same fields. Public: guests open wishlists by link.
 
 ### GET /api/users/:slug/gifts
 Get all gifts for a wishlist owner (sorted by priority).
@@ -398,6 +396,8 @@ Edit a gift. Requires authenticated owner access.
 }
 ```
 
+Omitted fields keep their value; `null` clears an optional field.
+
 ### DELETE /api/users/:slug/gifts/:id
 Delete a gift. Requires authenticated owner access.
 
@@ -445,6 +445,9 @@ Extract Open Graph metadata from a public HTTP(S) URL. Requires a Bearer JWT for
   "url": "https://example.com/product"
 }
 ```
+
+### Errors
+Errors look like `{ "error": "English message", "code": "ALREADY_RESERVED" }`. The frontend translates known codes (`serverErrors` in `frontend/src/lib/locales/`).
 
 ## Metadata request safety
 
@@ -497,9 +500,9 @@ An invalid IP in `SSRF_ORIGIN_ADDRESSES` stops the app at startup.
 Allows localhost origins only (ports 5173, 5174, 5175, 5176, 3000)
 
 ### Production
-By default, allows all origins (`*`) since frontend and backend are served from the same origin.
+Only the app's own address is allowed: the host of the request and `APP_URL`. Frontend and backend are served from the same origin, so nothing needs to be configured.
 
-**To restrict access:**
+**To allow other sites to call the API** (`*` allows all):
 
 Via `.env` file:
 ```bash
@@ -524,7 +527,12 @@ environment:
 
 ### Using pre-built image (recommended)
 ```bash
-# With docker-compose (uses image from Docker Hub)
+# Create the database file first, otherwise Docker mounts a directory
+touch wishlist.db
+# Keep this value: a new one logs everyone out
+JWT_SECRET=$(openssl rand -hex 32)
+
+# With docker-compose (uses image from Docker Hub; put JWT_SECRET and USERS in .env)
 docker-compose up -d
 
 # Or manually
@@ -532,9 +540,8 @@ docker run -d \
   --name wishlist \
   -p 3000:3000 \
   -v $(pwd)/wishlist.db:/app/wishlist.db \
-  -e ADMIN_PASSWORD="your_password" \
-  -e JWT_SECRET="replace_with_a_long_random_secret" \
-  -e USERS="owner:Owner:change_me:🎁:owner@example.test" \
+  -e JWT_SECRET="$JWT_SECRET" \
+  -e USERS="owner:Owner:change_me_please:🎁:owner@example.test" \
   -e ALLOWED_ORIGINS="https://yourdomain.com" \
   dzarlax/wishlist-app:latest
 ```
@@ -552,9 +559,8 @@ docker run -d \
   --name wishlist \
   -p 3000:3000 \
   -v $(pwd)/wishlist.db:/app/wishlist.db \
-  -e ADMIN_PASSWORD="your_password" \
-  -e JWT_SECRET="replace_with_a_long_random_secret" \
-  -e USERS="owner:Owner:change_me:🎁:owner@example.test" \
+  -e JWT_SECRET="$JWT_SECRET" \
+  -e USERS="owner:Owner:change_me_please:🎁:owner@example.test" \
   wishlist-app
 ```
 
@@ -566,7 +572,7 @@ docker run -d \
 - **Persistent Authentication**: JWT session is saved in localStorage
 - **Database**: Created automatically on first run, all data saved in `wishlist.db`
 - **Gift Sorting**: By priority (🔥 > ⭐ > 💭), then by creation date
-- **Price Format**: Stored as text — supports custom formats like "15000 ₽ + доставка", "$100 + shipping", etc.
+- **Price Format**: The form stores an amount and a currency (EUR, USD, RSD). Older text prices such as "15000 ₽ + доставка" are still shown and kept
 - **Language Preference**: Auto-detected from browser, saved in localStorage
 - **Keyboard Shortcuts**: Press ESC to close any modal, Enter to submit forms
 - **Accessibility**: All modals support keyboard navigation and screen readers

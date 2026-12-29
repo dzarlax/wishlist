@@ -1,6 +1,8 @@
 <script>
   import { fly } from 'svelte/transition';
   import { createEventDispatcher } from 'svelte';
+  import Icon from './Icon.svelte';
+  import { t } from '../utils/i18n.js';
 
   export let toast;
 
@@ -15,51 +17,24 @@
       dispatch('remove');
     }, toast.duration);
   }
-
-  function getStyles() {
-    switch (toast.type) {
-      case 'success':
-        return {
-          bg: 'bg-emerald-100 dark:bg-emerald-900/60',
-          border: 'border-emerald-300 dark:border-emerald-600',
-          text: 'text-emerald-900 dark:text-emerald-100',
-          icon: '✅',
-        };
-      case 'error':
-        return {
-          bg: 'bg-red-100 dark:bg-red-900/60',
-          border: 'border-red-300 dark:border-red-600',
-          text: 'text-red-900 dark:text-red-100',
-          icon: '❌',
-        };
-      case 'info':
-      default:
-        return {
-          bg: 'bg-indigo-100 dark:bg-indigo-900/60',
-          border: 'border-indigo-300 dark:border-indigo-600',
-          text: 'text-indigo-900 dark:text-indigo-100',
-          icon: 'ℹ️',
-        };
-    }
-  }
-
-  const styles = getStyles();
 </script>
 
 <div
-  class="flex w-full min-w-0 items-start gap-3 px-4 py-3 rounded-lg border shadow-lg {styles.bg} {styles.border} {styles.text}"
-  transition:fly={{ y: -30, opacity: 0, duration: 300 }}
-  role="alert"
+  class="flex w-full min-w-0 items-center gap-3 rounded-xl bg-[#2c2c2e] py-1 pl-4 pr-1 text-white shadow-raised dark:bg-[#3a3a3c]"
+  transition:fly={{ y: -30, opacity: 0, duration: 250 }}
+  role={toast.type === 'error' ? 'alert' : 'status'}
 >
-  <span class="text-lg leading-5 flex-shrink-0">{styles.icon}</span>
-  <span class="min-w-0 flex-1 text-sm font-medium leading-snug tracking-tight break-words"
-    >{toast.message}</span
-  >
+  {#if toast.type === 'success'}
+    <span class="text-accent-300"><Icon name="check" /></span>
+  {:else if toast.type === 'error'}
+    <span class="h-2 w-2 shrink-0 rounded-full bg-red-400"></span>
+  {/if}
+  <span class="min-w-0 flex-1 break-words py-2 text-sm leading-snug">{toast.message}</span>
   <button
     on:click={() => dispatch('remove')}
-    class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full leading-none hover:bg-black/10 dark:hover:bg-white/10 hover:opacity-70 transition-opacity"
-    aria-label="Close notification"
+    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/70 hover:text-white"
+    aria-label={$t('actions.close')}
   >
-    ✕
+    <Icon name="close" size={16} />
   </button>
 </div>

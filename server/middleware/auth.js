@@ -6,7 +6,7 @@ const { config } = require('../config/env');
  */
 function generateToken(user) {
   return jwt.sign(
-    { id: user.id, slug: user.slug },
+    { id: user.id, slug: user.slug, v: Number(user.token_version) || 0 },
     config.jwtSecret,
     { expiresIn: config.jwtExpiresIn }
   );
@@ -34,6 +34,25 @@ function extractAuth(req, res, next) {
 }
 
 /**
+ * Middleware: load the user behind the JWT. Drops the identity when the user no
+ * longer exists or the token was issued before the latest password change.
+ */
+function loadCurrentUser(getUserModel) {
+  return async (req, res, next) => {
+    req.currentUser = null;
+    if (!req.authUser) return next();
+    const users = getUserModel();
+    const user = await users.findById(req.authUser.id);
+    if (!user || (Number(req.authUser.v) || 0) !== (Number(user.token_version) || 0)) {
+      req.authUser = null;
+      return next();
+    }
+    req.currentUser = users.sanitizeUser(user);
+    next();
+  };
+}
+
+/**
  * Middleware: require authenticated owner of the current wishlist.
  * Must be used after resolveUser (sets req.wishlistUser).
  */
@@ -48,27 +67,6 @@ function requireOwner(req, res, next) {
 }
 
 /**
- * Middleware: check for Authentik SSO headers.
- * If X-Authentik-Email is present, find user by email and set req.ssoUser.
- */
-function extractSsoUser(userModel) {
-  return async (req, res, next) => {
-    req.ssoUser = null;
-
-    if (!config.authentikEnabled) return next();
-
-    const email = req.get('X-Authentik-Email');
-    if (email) {
-      const user = await userModel.findByEmail(email);
-      if (user) {
-        req.ssoUser = user;
-      }
-    }
-    next();
-  };
-}
-
-/**
  * Middleware: require any authenticated user (for global resources like categories).
  */
 function requireAuth(req, res, next) {
@@ -78,4 +76,4 @@ function requireAuth(req, res, next) {
   next();
 }
 
-module.exports = { generateToken, extractAuth, requireAuth, requireOwner, extractSsoUser };
+module.exports = { generateToken, extractAuth, requireAuth, requireOwner, loadCurrentUser };

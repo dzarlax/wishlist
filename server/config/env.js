@@ -1,4 +1,5 @@
 const path = require('path');
+const { randomBytes } = require('crypto');
 
 // Load environment variables from .env file if dotenv exists
 try {
@@ -6,6 +7,25 @@ try {
 } catch {
   // dotenv is optional
 }
+
+const DEV_JWT_SECRET = 'wishlist-dev-secret-change-me';
+// Published in this repository, so anyone could sign admin tokens with them.
+const PUBLIC_JWT_SECRETS = [DEV_JWT_SECRET, 'replace_with_a_long_random_secret'];
+
+/**
+ * Outside explicit development/test, never fall back to a publicly known secret:
+ * use a random one instead (sessions then end on restart) and warn.
+ */
+function resolveJwtSecret(value, nodeEnv) {
+  const secret = (value || '').trim();
+  if (secret && !PUBLIC_JWT_SECRETS.includes(secret)) return { secret, ephemeral: false };
+  if (nodeEnv === 'development' || nodeEnv === 'test') {
+    return { secret: secret || DEV_JWT_SECRET, ephemeral: false };
+  }
+  return { secret: randomBytes(48).toString('base64url'), ephemeral: true };
+}
+
+const jwtSecret = resolveJwtSecret(process.env.JWT_SECRET, process.env.NODE_ENV);
 
 // Configuration with validation
 const config = {
@@ -17,11 +37,8 @@ const config = {
   databaseUrl: process.env.DATABASE_URL || null,
   dbPath: process.env.WISHLIST_DB_PATH || path.join(__dirname, '../../wishlist.db'),
 
-  // Admin (legacy fallback)
-  adminPassword: process.env.ADMIN_PASSWORD || 'wishlist2025',
-
   // Auth
-  jwtSecret: process.env.JWT_SECRET || 'wishlist-dev-secret-change-me',
+  jwtSecret: jwtSecret.secret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
 
   // Authentik SSO (legacy OAuth2/OIDC)
@@ -41,11 +58,11 @@ const config = {
   geminiApiKey: process.env.GEMINI_API_KEY || null,
   geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
 
-  // CORS - allow all origins in production, or specific ones via env var
+  // CORS - extra origins; the app's own host and APP_URL are always allowed
   allowedOrigins: process.env.ALLOWED_ORIGINS
-    ? process.env.ALLOWED_ORIGINS.split(',')
+    ? process.env.ALLOWED_ORIGINS.split(',').map(origin => origin.trim()).filter(Boolean)
     : process.env.NODE_ENV === 'production'
-    ? ['*']
+    ? []
     : ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:5175', 'http://localhost:5176', 'http://localhost:3000'],
 
   // Users - format: "slug:Name:password:emoji:email,slug:Name:password:emoji:email"
@@ -60,8 +77,8 @@ function validateConfig() {
   validateAuthConfig(config);
   const warnings = [];
 
-  if (config.jwtSecret === 'wishlist-dev-secret-change-me' && config.nodeEnv === 'production') {
-    warnings.push('JWT_SECRET is using default value in production — set a secure secret!');
+  if (jwtSecret.ephemeral) {
+    warnings.push('JWT_SECRET is missing or publicly known — using a random one, so all sessions end on restart. Set a long random JWT_SECRET.');
   }
 
   if (warnings.length > 0) {
@@ -72,7 +89,7 @@ function validateConfig() {
   const dbType = config.databaseUrl ? 'PostgreSQL' : 'SQLite';
   console.log(`🗄️  Database: ${dbType}`);
   console.log(`🌡️  Environment: ${config.nodeEnv}`);
-  console.log(`🔗 Allowed origins: ${config.allowedOrigins.join(', ')}`);
+  console.log(`🔗 Allowed origins: ${['same origin', ...config.allowedOrigins].join(', ')}`);
   if (config.authentikEnabled) {
     console.log(`🔐 Authentik SSO: enabled (${config.authentikUrl})`);
   }
@@ -120,4 +137,4 @@ function validateAuthConfig(settings) {
   return true;
 }
 
-module.exports = { config, validateConfig, validateAuthConfig };
+module.exports = { config, validateConfig, validateAuthConfig, resolveJwtSecret };

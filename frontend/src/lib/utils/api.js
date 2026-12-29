@@ -1,4 +1,5 @@
 import { auth } from '../stores/auth.js';
+import { getServerErrorMessage } from './i18n.js';
 
 /**
  * Wrapper for API requests with automatic JWT handling.
@@ -26,17 +27,19 @@ export async function apiRequest(url, options = {}) {
       if (response.status === 401) {
         // Token expired — logout and let UI handle re-auth
         auth.logout();
-        throw new Error('Session expired');
+        throw new Error(getServerErrorMessage({ code: 'SESSION_EXPIRED' }));
       }
-      throw Object.assign(new Error(data.error || `Request failed (${response.status})`), {
+      const message = getServerErrorMessage(data, `Request failed (${response.status})`);
+      throw Object.assign(new Error(message), {
         code: data.code,
+        status: response.status,
       });
     }
 
     return data;
   } catch (error) {
     if (error.message.includes('Failed to fetch')) {
-      throw new Error('Server connection error');
+      throw new Error(getServerErrorMessage({ code: 'NETWORK' }));
     }
     throw error;
   }
@@ -73,8 +76,13 @@ export async function del(url) {
 
 // ==================== Gift API ====================
 
+/** All members; needs a session. */
 export async function fetchUsers() {
   return get('/api/users');
+}
+
+export async function fetchUser(slug) {
+  return get(`/api/users/${encodeURIComponent(slug)}`);
 }
 
 export async function fetchUserGifts(userSlug) {
@@ -150,10 +158,12 @@ export async function updateProfile(data) {
 }
 
 export async function changePassword(currentPassword, newPassword) {
-  return post('/api/auth/change-password', {
+  const result = await post('/api/auth/change-password', {
     current_password: currentPassword,
     new_password: newPassword,
   });
+  // Every earlier session, this one included, is revoked: continue with the new token.
+  auth.setToken(result.token);
 }
 
 export async function resetPassword(token, newPassword) {

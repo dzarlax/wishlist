@@ -44,9 +44,10 @@ USER node
 
 EXPOSE 3000
 
-ENV ADMIN_PASSWORD=wishlist2025
+ENV NODE_ENV=production
 ENV PORT=3000
-# Multi-user setup: USERS="slug:Name:password:emoji,slug:Name:password:emoji"
-# ENV USERS="dima:Dima:password1:🎮,anna:Anna:password2:💅"
+# Pass secrets at run time: JWT_SECRET, USERS, GEMINI_API_KEY (see .env.example).
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO /dev/null "http://127.0.0.1:${PORT}/health" || exit 1
 
 CMD ["node", "server.js"]

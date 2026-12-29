@@ -6,6 +6,8 @@ import globals from 'globals';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import svelteParser from 'svelte-eslint-parser';
+import tsParser from '@typescript-eslint/parser';
+import svelteConfig from './svelte.config.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -38,6 +40,9 @@ export default [
       sourceType: 'module',
       parser: svelteParser,
       parserOptions: {
+        // Used for <script lang="ts">; plain scripts keep the default parser.
+        parser: { ts: tsParser },
+        svelteConfig,
         ecmaVersion: 2022,
         sourceType: 'module',
       },

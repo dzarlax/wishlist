@@ -1,0 +1,382 @@
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const jwt = require('jsonwebtoken');
+const { resolveJwtSecret } = require('../server/config/env');
+const { createOidcAuth } = require('../server/auth/oidc');
+
+const ROOT = path.join(__dirname, '..');
+// SQLite always runs. PostgreSQL (the production database) runs when a server is provided,
+// e.g. TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
+const PG_URL = process.env.TEST_DATABASE_URL;
+
+async function createPgDatabase(t) {
+  const { Client } = require('pg');
+  const name = `wishlist_test_${randomBytes(6).toString('hex')}`;
+  const admin = new Client({ connectionString: PG_URL });
+  await admin.connect();
+  await admin.query(`CREATE DATABASE ${name}`);
+  t.after(async () => {
+    await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    await admin.end();
+  });
+  const url = new URL(PG_URL);
+  url.pathname = `/${name}`;
+  return url.href;
+}
+
+async function createApp(t, dialect, overrides = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wishlist-regression-'));
+  // Registered first: hooks run in order, so the server stops before its database is dropped.
+  let child;
+  const stop = async () => {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise(resolve => child.once('exit', resolve));
+      child.kill('SIGKILL');
+      await exited;
+    }
+  };
+  t.after(async () => { await stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const databaseUrl = dialect === 'postgres' ? await createPgDatabase(t) : '';
+
+  const app = { base: '', output: '' };
+  app.start = async () => {
+    app.output = '';
+    child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+      cwd: dir,
+      env: {
+        PATH: process.env.PATH, NODE_ENV: 'test', WISHLIST_TEST_HOST: '127.0.0.1', PORT: '0',
+        DATABASE_URL: databaseUrl, WISHLIST_DB_PATH: path.join(dir, 'test.sqlite'),
+        JWT_SECRET: 'regression-secret', APP_URL: 'http://localhost:3000',
+        USERS: 'owner:Owner:owner-password:🎁:owner@example.test,guest:Guest:guest-password:🎮:guest@example.test',
+        ...overrides
+      }
+    });
+    child.stdout.on('data', chunk => { app.output += chunk; });
+    child.stderr.on('data', chunk => { app.output += chunk; });
+    const deadline = Date.now() + 15000;
+    for (;;) {
+      const match = app.output.match(/running on http:\/\/localhost:(\d+)/);
+      if (match) { app.base = `http://127.0.0.1:${match[1]}`; return; }
+      if (child.exitCode !== null || Date.now() > deadline) throw new Error(`Server did not start: ${app.output}`);
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  };
+  app.restart = async () => { await stop(); await app.start(); };
+  let client = 0;
+  app.request = async (method, route, { body, token, headers } = {}) => {
+    client += 1;
+    const response = await fetch(app.base + route, {
+      method,
+      headers: {
+        // Loopback is a trusted proxy: a new client address per request keeps rate limits out of the way.
+        'X-Forwarded-For': `203.0.${Math.floor(client / 250)}.${(client % 250) + 1}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers
+      },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const text = await response.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: response.status, data, headers: response.headers };
+  };
+  app.login = async (slug, password) => (await app.request('POST', '/api/auth/login', { body: { slug, password } })).data.token;
+  app.gift = async (token, body = { name: 'Gift' }) => (await app.request('POST', '/api/users/owner/gifts', { body, token })).data;
+  await app.start();
+  return app;
+}
+
+for (const dialect of ['sqlite', 'postgres']) {
+  const options = { skip: dialect === 'postgres' && !PG_URL && 'TEST_DATABASE_URL is not set' };
+
+  test(`[${dialect}] malformed input is rejected and never stops the server`, options, async t => {
+    const app = await createApp(t, dialect);
+    const token = await app.login('owner', 'owner-password');
+    const { id } = await app.gift(token);
+    const gifts = '/api/users/owner/gifts';
+    const cases = [
+      ['GET', `${gifts}/99999999999`],
+      ['GET', `${gifts}/abc`],
+      ['DELETE', `${gifts}/abc`],
+      ['DELETE', `${gifts}/99999999999`],
+      ['POST', `${gifts}/abc/gifted`, {}],
+      ['POST', `${gifts}/${id}/reserve`, { secret_code: ['abc'] }],
+      ['POST', `${gifts}/${id}/reserve`, { secret_code: 'abc', reserved_by: { a: 1 } }],
+      ['PUT', `${gifts}/${id}`, { name: null }],
+      ['PUT', `${gifts}/${id}`, { price_amount: 'abc' }],
+      ['POST', gifts, { name: 'x', price_amount: 'abc' }],
+      ['POST', gifts, { name: 'x', price_amount: [1] }],
+      ['POST', gifts, { name: 'x', category_code: { a: 1 } }],
+      ['PUT', '/api/categories/home', {}],
+      ['POST', '/api/priorities', { code: 'x' }],
+      ['PATCH', '/api/admin/users/99999999999/access', { is_admin: true }],
+      ['POST', '/api/admin/invites/99999999999/revoke', {}],
+      ['PUT', '/api/auth/profile', { name: 5 }],
+      ['PUT', '/api/auth/profile', { email: 'not-an-email' }]
+    ];
+    for (const [method, route, body] of cases) {
+      const { status } = await app.request(method, route, { body, token });
+      assert.equal(status, 400, `${method} ${route} ${JSON.stringify(body)}`);
+    }
+    // PostgreSQL cannot store NUL in text; SQLite can.
+    const nul = await app.request('POST', `${gifts}/${id}/reserve`, { body: { secret_code: 'abc', reserved_by: 'a\u0000b' } });
+    assert.equal(nul.status, dialect === 'postgres' ? 400 : 200);
+    assert.equal((await app.request('GET', '/health')).status, 200);
+  });
+
+  test(`[${dialect}] public responses hide emails, access flags and the gift giver`, options, async t => {
+    const app = await createApp(t, dialect);
+    const token = await app.login('owner', 'owner-password');
+    const expected = ['avatar_emoji', 'id', 'name', 'slug'];
+    assert.equal((await app.request('GET', '/api/users')).status, 401);
+    assert.equal((await app.request('GET', '/api/users/nobody')).status, 404);
+    const list = (await app.request('GET', '/api/users', { token })).data;
+    assert.equal(list.length, 2);
+    for (const user of [...list, (await app.request('GET', '/api/users/owner')).data]) {
+      assert.deepEqual(Object.keys(user).sort(), expected);
+    }
+    assert.equal((await app.request('GET', '/api/auth/me', { token })).data.email, 'owner@example.test');
+
+    const { id } = await app.gift(token);
+    const reserved = await app.request('POST', `/api/users/owner/gifts/${id}/reserve`, { body: { secret_code: 'code', reserved_by: 'Aunt' } });
+    const asOwner = await app.request('GET', '/api/users/owner/gifts', { token });
+    for (const gift of [reserved.data, ...asOwner.data]) {
+      assert.equal(gift.status, 'reserved');
+      assert.equal('reserved_by' in gift, false);
+      assert.equal('secret_code' in gift, false);
+    }
+  });
+
+  test(`[${dialect}] only one of several simultaneous reservations wins`, options, async t => {
+    const app = await createApp(t, dialect);
+    const token = await app.login('owner', 'owner-password');
+    await Promise.all(Array.from({ length: 12 }, () => app.request('GET', '/api/users/owner'))); // warm up the pool
+    for (let round = 0; round < 5; round++) {
+      const { id } = await app.gift(token);
+      const results = await Promise.all(Array.from({ length: 8 }, (_, i) =>
+        app.request('POST', `/api/users/owner/gifts/${id}/reserve`, { body: { secret_code: `code-${i}` } })));
+      const winners = results.flatMap((result, i) => (result.status === 200 ? [i] : []));
+      assert.equal(winners.length, 1);
+      assert.ok(results.every(r => r.status === 200 || r.data.code === 'ALREADY_RESERVED'));
+      const cancel = await app.request('POST', `/api/users/owner/gifts/${id}/unreserve`, { body: { secret_code: `code-${winners[0]}` } });
+      assert.equal(cancel.status, 200);
+    }
+  });
+
+  test(`[${dialect}] reservation codes are checked and archived gifts stay archived`, options, async t => {
+    const app = await createApp(t, dialect);
+    const token = await app.login('owner', 'owner-password');
+    const { id } = await app.gift(token);
+    const act = (action, body = { secret_code: 'right-code' }) => app.request('POST', `/api/users/owner/gifts/${id}/${action}`, { body, token });
+
+    assert.equal((await act('unreserve')).data.code, 'NOT_RESERVED');
+    assert.equal((await act('reserve')).status, 200);
+    assert.equal((await act('purchased', { secret_code: 'wrong-code' })).data.code, 'WRONG_SECRET_CODE');
+    assert.equal((await act('purchased')).data.status, 'purchased');
+    assert.equal((await act('gifted')).data.status, 'gifted');
+    for (const action of ['reserve', 'unreserve', 'purchased']) {
+      assert.equal((await act(action)).data.code, 'GIFT_ARCHIVED', action);
+    }
+
+    const fresh = await app.gift(token);
+    await app.request('POST', `/api/users/owner/gifts/${fresh.id}/gifted`, { body: {}, token });
+    const reserve = await app.request('POST', `/api/users/owner/gifts/${fresh.id}/reserve`, { body: { secret_code: 'code' } });
+    assert.equal(reserve.data.code, 'GIFT_ARCHIVED');
+  });
+
+  test(`[${dialect}] the last admin cannot be demoted; reference data is admin-only`, options, async t => {
+    const app = await createApp(t, dialect);
+    const admin = await app.login('owner', 'owner-password');
+    const guest = await app.login('guest', 'guest-password');
+    const { id } = (await app.request('GET', '/api/auth/me', { token: admin })).data;
+    const demote = await app.request('PATCH', `/api/admin/users/${id}/access`, { body: { is_admin: false }, token: admin });
+    assert.equal(demote.status, 400);
+    assert.equal(demote.data.code, 'LAST_ADMIN');
+
+    const item = { code: 'travel', emoji: '✈️', sort_order: 9, name_ru: 'Путешествия' };
+    for (const kind of ['categories', 'priorities']) {
+      assert.equal((await app.request('POST', `/api/${kind}`, { body: item, token: guest })).status, 403);
+      assert.equal((await app.request('POST', `/api/${kind}`, { body: item, token: admin })).data.code, 'travel');
+      assert.equal((await app.request('POST', `/api/${kind}`, { body: item, token: admin })).status, 409);
+      assert.equal((await app.request('PUT', `/api/${kind}/travel`, { body: item, token: guest })).status, 403);
+      assert.equal((await app.request('DELETE', `/api/${kind}/travel`, { token: guest })).status, 403);
+      assert.equal((await app.request('DELETE', `/api/${kind}/travel`, { token: admin })).status, 204);
+    }
+  });
+
+  test(`[${dialect}] changing the password revokes other sessions but keeps the current one`, options, async t => {
+    const app = await createApp(t, dialect);
+    const stolen = await app.login('guest', 'guest-password');
+    const token = await app.login('guest', 'guest-password');
+    const change = body => app.request('POST', '/api/auth/change-password', { body, token });
+    assert.equal((await change({ current_password: 'guest-password', new_password: 'abc' })).data.code, 'INVALID_PASSWORD_LENGTH');
+    assert.equal((await change({ current_password: 'nope', new_password: 'new-password' })).data.code, 'WRONG_PASSWORD');
+    const changed = await change({ current_password: 'guest-password', new_password: 'new-password' });
+    assert.equal(changed.status, 200);
+    assert.equal((await app.request('GET', '/api/auth/me', { token: stolen })).status, 401);
+    assert.equal((await app.request('POST', '/api/users/guest/gifts', { body: { name: 'x' }, token: stolen })).status, 401);
+    assert.equal((await app.request('GET', '/api/auth/me', { token: changed.data.token })).status, 200);
+  });
+
+  test(`[${dialect}] a restart keeps profile and access changes; tokens from before the upgrade stay valid`, options, async t => {
+    const app = await createApp(t, dialect);
+    const owner = await app.login('owner', 'owner-password');
+    const guest = await app.login('guest', 'guest-password');
+    const guestId = (await app.request('GET', '/api/auth/me', { token: guest })).data.id;
+    const ownerId = (await app.request('GET', '/api/auth/me', { token: owner })).data.id;
+    await app.request('PUT', '/api/auth/profile', { body: { name: 'Renamed', email: 'new@example.test', avatar_emoji: '🚀' }, token: guest });
+    await app.request('PATCH', `/api/admin/users/${guestId}/access`, { body: { can_use_ai: false, is_admin: true }, token: owner });
+    await app.request('PATCH', `/api/admin/users/${ownerId}/access`, { body: { is_admin: false }, token: guest });
+    await app.restart();
+    const me = (await app.request('GET', '/api/auth/me', { token: guest })).data;
+    assert.deepEqual(
+      [me.name, me.email, me.avatar_emoji, me.can_use_ai, me.is_admin],
+      ['Renamed', 'new@example.test', '🚀', false, true]
+    );
+    assert.equal((await app.request('GET', '/api/auth/me', { token: owner })).data.is_admin, false);
+
+    const legacy = jwt.sign({ id: guestId, slug: 'guest' }, 'regression-secret');
+    assert.equal((await app.request('GET', '/api/auth/me', { token: legacy })).status, 200);
+  });
+
+  test(`[${dialect}] gifts are returned after creation, updated partially and priced as numbers`, options, async t => {
+    const app = await createApp(t, dialect);
+    const token = await app.login('owner', 'owner-password');
+    const gift = await app.gift(token, { name: 'Lamp', description: 'Desk', price_amount: 0, price_currency: 'EUR', link: 'https://example.com/lamp' });
+    assert.equal(gift.name, 'Lamp');
+    assert.equal(gift.price_amount, 0);
+    const update = async body => (await app.request('PUT', `/api/users/owner/gifts/${gift.id}`, { body, token })).data;
+    const priced = await update({ price_amount: 12.5 });
+    assert.deepEqual([priced.name, priced.description, priced.price_amount, priced.price_display], ['Lamp', 'Desk', 12.5, '12.5 €']);
+    const cleared = await update({ link: null, description: '', price_amount: null, price: '5000 ₽ + доставка' });
+    assert.deepEqual([cleared.link, cleared.description, cleared.price_display], [null, null, '5000 ₽ + доставка']);
+    assert.equal((await update({})).name, 'Lamp');
+    await update({ price_amount: 20 });
+    const [listed] = (await app.request('GET', '/api/users/owner/gifts')).data;
+    assert.equal(listed.price_rsd, 2340);
+  });
+
+  test(`[${dialect}] AI fills gifts in the profile language, not the interface language`, options, async t => {
+    const app = await createApp(t, dialect, {
+      GEMINI_API_KEY: 'stub',
+      NODE_OPTIONS: `--require "${path.join(__dirname, 'fixtures/gemini-stub.cjs')}"`
+    });
+    const token = await app.login('owner', 'owner-password');
+    const guest = await app.login('guest', 'guest-password');
+    const languageFor = async locale => {
+      const { data } = await app.request('POST', '/api/parse-gift', { body: { text: 'lamp', locale }, token });
+      return data.description.match(/personal description in (\w+)/)[1];
+    };
+    const save = (body, as = token) => app.request('PUT', '/api/auth/profile', { body, token: as });
+
+    assert.equal((await app.request('GET', '/api/auth/me', { token })).data.ai_language, null);
+    assert.deepEqual([await languageFor('en'), await languageFor('sr'), await languageFor('constructor')], ['English', 'Serbian', 'Russian']);
+    assert.equal((await save({ ai_language: 'sr' })).data.ai_language, 'sr');
+    assert.deepEqual([await languageFor('en'), await languageFor('ru')], ['Serbian', 'Serbian']);
+    assert.equal((await save({ email: 'owner@example.test' })).data.ai_language, 'sr', 'other profile edits keep it');
+    assert.equal((await app.request('GET', '/api/auth/me', { token: guest })).data.ai_language, null);
+    for (const bad of ['de', '', 5, ['ru'], 'constructor']) assert.equal((await save({ ai_language: bad })).status, 400);
+    assert.equal((await save({ ai_language: null })).data.ai_language, null);
+    assert.equal(await languageFor('en'), 'English');
+  });
+
+  test(`[${dialect}] an invite registers exactly one user and survives a restart`, options, async t => {
+    const app = await createApp(t, dialect);
+    const token = await app.login('owner', 'owner-password');
+    const invite = await app.request('POST', '/api/admin/invites', { body: { name_hint: 'New' }, token });
+    assert.equal(invite.data.status, 'active');
+    const accept = body => app.request('POST', `/api/invites/${invite.data.invite_url.split('/invite/')[1]}/accept`, { body });
+    assert.equal((await accept({ slug: 'owner', name: 'New', password: 'new-password' })).data.code, 'SLUG_TAKEN');
+    const results = await Promise.all(['new-a', 'new-b'].map(slug => accept({ slug, name: 'New', password: 'new-password' })));
+    assert.deepEqual(results.map(result => result.status).sort(), [201, 410]);
+    await app.restart();
+    assert.equal((await app.request('GET', '/api/users', { token })).data.length, 3);
+    assert.ok(await app.login(results.find(result => result.status === 201).data.user.slug, 'new-password'));
+  });
+}
+
+test('SQLite data migrates to PostgreSQL with access flags, prices and invites', {
+  skip: !PG_URL && 'TEST_DATABASE_URL is not set'
+}, async t => {
+  const { Pool } = require('pg');
+  const { migrate } = require('../scripts/migrate-sqlite-to-pg');
+  const MigrationManager = require('../server/migrations/migrationManager');
+  const { SqliteAdapter, PgAdapter } = require('../server/db/adapter');
+  const dir = path.join(ROOT, 'server/migrations');
+
+  const sqliteDb = new (await require('sql.js')()).Database();
+  const source = new SqliteAdapter(sqliteDb, null);
+  await new MigrationManager(source, dir).migrate();
+  await source.run("INSERT INTO users (id, slug, name, admin_password, email, is_admin, can_use_ai) VALUES (7, 'a', 'A', 'x', 'a@example.test', 1, 1)");
+  await source.run("INSERT INTO gifts (id, name, price_amount, price_currency, reserved, user_id) VALUES (9, 'G', 12.5, 'USD', 1, 7)");
+  await source.run("INSERT INTO invites (token_hash, created_by_user_id, expires_at) VALUES ('h', 7, '2030-01-01T00:00:00.000Z')");
+  await source.run("UPDATE categories SET name_ru = 'Своё' WHERE code = 'home'");
+
+  const pool = new Pool({ connectionString: await createPgDatabase(t) });
+  await new MigrationManager(new PgAdapter(pool), dir).migrate();
+  const client = await pool.connect();
+  try {
+    const counts = await migrate(client, sqliteDb);
+    assert.deepEqual([counts.users, counts.gifts, counts.invites], [1, 1, 1]);
+    const user = (await client.query('SELECT * FROM users')).rows[0];
+    assert.deepEqual([user.id, user.email, user.is_admin, user.can_use_ai], [7, 'a@example.test', true, true]);
+    const gift = (await client.query('SELECT * FROM gifts')).rows[0];
+    assert.deepEqual([Number(gift.price_amount), gift.price_currency, gift.reserved], [12.5, 'USD', true]);
+    assert.equal((await client.query("SELECT name_ru FROM categories WHERE code = 'home'")).rows[0].name_ru, 'Своё');
+    const next = await client.query("INSERT INTO gifts (name) VALUES ('next') RETURNING id");
+    assert.equal(next.rows[0].id, 10);
+    assert.equal(await migrate(client, sqliteDb), null);
+  } finally {
+    client.release();
+    await pool.end();
+  }
+});
+
+test('the app host passes CORS without ALLOWED_ORIGINS, other origins do not', async t => {
+  const app = await createApp(t, 'sqlite');
+  const get = origin => app.request('GET', '/api/users/owner', { headers: { Origin: origin } });
+  assert.equal((await get(app.base)).status, 200);
+  assert.equal((await get('https://evil.example')).status, 403);
+
+  const behindProxy = await createApp(t, 'sqlite', { NODE_ENV: 'production', APP_URL: 'https://wishlist.example' });
+  const proxied = origin => behindProxy.request('GET', '/api/users/owner', { headers: { Origin: origin } });
+  assert.equal((await proxied('https://wishlist.example')).status, 200);
+  assert.equal((await proxied('https://evil.example')).status, 403);
+});
+
+test('publicly known JWT secrets are replaced outside development and test', () => {
+  for (const known of [undefined, '', ' ', 'wishlist-dev-secret-change-me', 'replace_with_a_long_random_secret']) {
+    for (const env of [undefined, 'production']) {
+      const first = resolveJwtSecret(known, env);
+      assert.equal(first.ephemeral, true);
+      assert.notEqual(first.secret, known);
+      assert.notEqual(first.secret, resolveJwtSecret(known, env).secret);
+    }
+  }
+  assert.deepEqual(resolveJwtSecret('my-own-secret', 'production'), { secret: 'my-own-secret', ephemeral: false });
+});
+
+test('a full SSO flow store evicts old flows instead of refusing new logins', async () => {
+  let counter = 0;
+  const oidc = createOidcAuth({
+    settings: { oidcIssuer: 'https://idp.example.test', appUrl: 'https://app.example.test', oidcClientId: 'id', oidcClientSecret: 'secret' },
+    userModel: {}, generateToken() {}, logger: { warn() {} },
+    clientLoader: async () => ({
+      discovery: async () => ({}), ClientSecretPost() {}, randomState: () => `s${counter++}`, randomNonce: () => 'n',
+      randomPKCECodeVerifier: () => 'v', calculatePKCECodeChallenge: async () => 'c',
+      buildAuthorizationUrl: () => new URL('https://idp.example.test/authorize')
+    })
+  });
+  await oidc.initialize();
+  let location;
+  const res = { setHeader() {}, redirect(url) { location = url; } };
+  for (let i = 0; i < 1005; i++) await oidc.redirect({}, res);
+  assert.equal(location, 'https://idp.example.test/authorize');
+  assert.equal(oidc.pendingFlowCount(), 1000);
+});
