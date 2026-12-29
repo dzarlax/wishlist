@@ -82,10 +82,10 @@
 
 <div class="min-h-[70vh] flex items-center justify-center">
   <div
-    class="w-full max-w-[var(--width-modal-lg)] bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] shadow-editorial p-4 sm:p-7"
+    class="w-full max-w-[var(--width-modal-lg)] bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] p-4 sm:p-7"
   >
     <div class="mb-6">
-      <h2 class="text-2xl font-medium tracking-tighter text-graphite dark:text-dark-text">
+      <h2 class="text-2xl font-medium text-graphite dark:text-dark-text">
         {$t('invite.title')}
       </h2>
       <p class="mt-2 text-sm text-black/60 dark:text-white/60">
@@ -96,7 +96,7 @@
     {#if loading}
       <div class="flex justify-center py-8">
         <div
-          class="animate-spin rounded-full h-8 w-8 border-2 border-indigo-500 border-t-transparent"
+          class="animate-spin rounded-full h-8 w-8 border-2 border-accent-500 border-t-transparent"
         ></div>
       </div>
     {:else if error && !invite}
@@ -181,7 +181,7 @@
         </div>
 
         {#if invite.can_use_ai}
-          <p class="text-xs text-indigo-600 dark:text-indigo-300">{$t('invite.aiIncluded')}</p>
+          <p class="text-xs text-accent-600 dark:text-accent-300">{$t('invite.aiIncluded')}</p>
         {/if}
 
         {#if error}
@@ -193,7 +193,7 @@
         <button
           on:click={submit}
           disabled={saving}
-          class="w-full h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-all disabled:opacity-50"
+          class="w-full h-10 rounded-full bg-accent-600 hover:bg-accent-500 text-white font-medium transition-all disabled:opacity-50"
         >
           {saving ? $t('app.loading') : $t('invite.accept')}
         </button>

@@ -62,3 +62,12 @@ if (browser) {
     document.documentElement.classList.remove('dark');
   }
 }
+
+// The browser bar around the page has the page colour, as in a native app.
+if (browser) {
+  theme.subscribe((value) => {
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', value === 'dark' ? '#000000' : '#F2F2F7');
+  });
+}

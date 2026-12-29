@@ -71,7 +71,7 @@ export const typography = {
     bodySm: 'text-xs',
 
     // Labels
-    label: 'text-xs font-semibold tracking-widest uppercase',
+    label: 'text-sm font-medium',
   },
 
   // Spacing for text elements

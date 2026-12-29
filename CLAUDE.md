@@ -35,7 +35,7 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 
 ### Technology Stack
 
-- **Frontend**: Svelte 5 + Vite 7 + Tailwind CSS 4 (dark theme with slate palette)
+- **Frontend**: Svelte 5 + Vite 7 + Tailwind CSS 4 (light and dark themes)
 - **Backend**: Express.js 4, JWT sessions, optional OIDC SSO
 - **Database**: PostgreSQL (`pg`) in production, sql.js (in-memory SQLite + file) by default
 - **AI**: Google Generative AI (Gemini) for natural language gift parsing
@@ -96,8 +96,8 @@ Status transitions: `available` → `reserved` → `purchased` → `gifted` (arc
 ### Frontend Structure
 
 `frontend/src/App.svelte` holds the page state. In `frontend/src/lib/`:
-- `*Modal.svelte`, `GiftCard`, `HomePage`, `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
-- `components/` - toasts, language switcher
+- `*Modal.svelte`, `GiftCard`, `HomePage` (guests), `MembersPage` (logged-in home: links to all wishlists), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
+- `components/` - toasts, `Icon.svelte`
 - `stores/` - `auth.js` (token and current user), `theme.js`, `locale.js`, `toasts.js`
 - `locales/` - ru, en, sr; keep the same keys in all three
 - `utils/` - `api.js` (API client), `price.js` (price text parsing), `modal.js` (keyboard helpers), `i18n.js`, design tokens
@@ -147,6 +147,7 @@ Modals use Svelte event dispatchers for parent communication.
 **Prices:**
 - New prices: `price_amount` (number) + `price_currency` (EUR, USD, RSD); the server returns `price_display` and `price_rsd`
 - Older gifts may have only the text `price` ("5000 ₽ + доставка"): show it and do not wipe it when editing other fields
+- Show prices with `$formatPrice(gift)`: it formats amount and currency for the interface language and leaves text prices as they are
 - Use `parsePrice` for price text from AI; it returns null rather than guess an unsupported currency
 
 **Date Formatting:**
@@ -215,7 +216,7 @@ Each color object has: `text/textDark`, `bg/bgDark`, `border/borderDark`, `hover
 
 <!-- Priority badge -->
 <span class="{getPriorityColors('hot').bg} {getPriorityColors('hot').text}">
-  🔥 {$t('priorities.hot')}
+  {$t('priorities.hot')}
 </span>
 ```
 
@@ -258,6 +259,7 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - All form labels have associated `for` attributes matching input `id`s
 - Click outside closes modals
 - Attach the modal's key handler to `svelte:window` only. The backdrop uses `isBackdropActivation`, because key presses inside the dialog bubble up to it
+- Add `{@attach dialogFocus}` (`utils/modal.js`) to every `role="dialog"`: it moves focus in, keeps Tab inside, closes on swipe down and returns focus on close
 - No `aria-hidden` on backdrop containers (avoided accessibility conflict with focused dialogs)
 
 **Authentication Flow:**
@@ -267,10 +269,7 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 4. New users register through an invite link: `#/invite/<token>`
 
 **Gift Card:**
-- Uses semantic `<article>` element instead of `<div>`
-- All clickable areas have proper ARIA attributes: `role="button"`, `tabindex="0"`, `aria-label`
-- Keyboard navigation support with Enter/Space key handlers
-- Separate interactive areas: image, content, price (each dispatches 'view' event)
+- `<article>` with one button that opens the gift; from `sm` up the actions follow it in the card
 
 **Svelte Transitions:**
 - Use `transition:scale={{ duration, start, easing }}` (note: no `end` or `opacity` params)
@@ -280,9 +279,10 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 ### Code Conventions
 
 - Multi-language support: Use `$t()` for all UI text
-- Emoji prefixes for visual hierarchy (🎁, +, 🔥, ⭐, 💭, 🤖)
-- Color-coded status badges: green (available), yellow (reserved), blue (purchased)
-- Grid layout responsive: 1 column mobile → 4 columns desktop
+- No emoji as decoration: use `components/Icon.svelte`. Emoji are user content only (avatars, category settings)
+- One action color, `accent-*` in `app.css`. No gradients, card borders or shadows; only floating layers use `shadow-raised`
+- Status is plain text on cards; unavailable gifts are muted
+- Phones (below `sm`): gifts are rows of one list and their actions are in `ViewGiftModal`; dialogs (`.modal-backdrop`, `transition:sheet`), menus and filters (`.bottom-sheet`) slide from the bottom; touch targets are at least 44px. From `sm` up: a grid of cards
 - **Toast Notifications**: Use `toasts.success()`, `toasts.error()`, `toasts.info()` for user feedback
 - **API Calls**: Use utility functions from `lib/utils/api.js` instead of raw `fetch()`
 - **AI Parsing**: Use `parseGift(text)` for AI-powered gift extraction

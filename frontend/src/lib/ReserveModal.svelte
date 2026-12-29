@@ -1,12 +1,11 @@
 <script>
   import { createEventDispatcher } from 'svelte';
-  import { fade, scale } from 'svelte/transition';
-  import { quintOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
   import { toasts } from './stores/toasts.js';
   import { t } from './utils/i18n.js';
   import { reserveUserGift } from './utils/api.js';
   import { designSystem } from './utils/design-system.js';
-  import { isBackdropActivation } from './utils/modal.js';
+  import { isBackdropActivation, dialogFocus, sheet } from './utils/modal.js';
 
   export let gift;
   export let userSlug = null;
@@ -72,17 +71,18 @@
 <svelte:window on:keydown={handleKeydown} />
 
 <div
-  class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+  class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
   transition:fade|global={{ duration: 200 }}
   on:click={handleClickOutside}
   on:keydown={handleBackdropKeydown}
   role="button"
   tabindex="-1"
-  aria-label="Close modal"
+  aria-label={$t('actions.close')}
 >
   <div
-    class="bg-ivory dark:bg-dark-bg rounded-modal shadow-raised border border-black/[0.08] dark:border-white/[0.08] w-full max-w-[var(--width-modal)] max-h-[90vh] overflow-y-auto scrollbar-hide"
-    transition:scale|global={{ duration: 200, start: 0.95, easing: quintOut }}
+    class="bg-ivory dark:bg-sheet-dark rounded-modal shadow-raised w-full max-w-[var(--width-modal)] max-h-[90vh] overflow-y-auto scrollbar-hide"
+    transition:sheet|global
+    {@attach dialogFocus}
     role="dialog"
     aria-modal="true"
     aria-labelledby="reserve-modal-title"
@@ -90,20 +90,16 @@
   >
     <!-- Header -->
     <div
-      class="relative px-7 py-5 border-b {designSystem.color.neutral.border
+      class="relative px-5 py-4 sm:px-7 border-b {designSystem.color.neutral.border
         .DEFAULT} dark:border-white/[0.08]"
     >
-      <h2
-        id="reserve-modal-title"
-        class="{designSystem.text['2xl']} {designSystem.text.weight.medium} {designSystem.text
-          .tracking.tighter} text-graphite dark:text-dark-text"
-      >
-        🔒 {$t('modals.reserve.title')}
+      <h2 id="reserve-modal-title" class="text-xl font-semibold text-graphite dark:text-dark-text">
+        {$t('modals.reserve.title')}
       </h2>
     </div>
 
     <!-- Body -->
-    <div class="p-7 space-y-5">
+    <div class="p-5 sm:px-7 space-y-5">
       <!-- Error Message -->
       {#if error}
         <div
@@ -125,8 +121,8 @@
           bind:value={reservedBy}
           placeholder={$t('modals.reserve.yourNamePlaceholder')}
           class="w-full {designSystem.text.spacing
-            .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-            .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
+            .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+            .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
         />
       </div>
 
@@ -135,7 +131,7 @@
           for="reserve-secret-code"
           class="block {designSystem.text.combinations
             .label} text-black/70 dark:text-white/70 mb-[7px]"
-          >🔑 {$t('modals.reserve.secretCode')} *</label
+          >{$t('modals.reserve.secretCode')} *</label
         >
         <input
           id="reserve-secret-code"
@@ -143,22 +139,22 @@
           bind:value={secretCode}
           placeholder={$t('modals.reserve.secretCodePlaceholder')}
           class="w-full {designSystem.text.spacing
-            .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-            .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
+            .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+            .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
         />
         <p
           class="mt-2 text-sm {designSystem.color.neutral.text.muted} {designSystem.color.neutral
             .text.mutedDark}"
         >
-          ⚠️ {$t('modals.reserve.secretCodeHint')}
+          {$t('modals.reserve.secretCodeHint')}
         </p>
       </div>
     </div>
 
     <!-- Footer -->
     <div
-      class="px-7 py-5 border-t {designSystem.color.neutral.border
-        .DEFAULT} dark:border-white/[0.08] flex gap-3 justify-end"
+      class="px-5 py-4 sm:px-7 border-t {designSystem.color.neutral.border
+        .DEFAULT} dark:border-white/[0.08] flex gap-3 justify-end max-sm:[&>button]:h-12 max-sm:[&>button]:flex-1"
     >
       <button
         on:click={() => dispatch('close')}

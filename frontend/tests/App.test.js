@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import App from '../src/App.svelte';
+import { auth } from '../src/lib/stores/auth.js';
+import { locale } from '../src/lib/stores/locale.js';
 
 const users = [
   { id: 1, slug: 'alexey', name: 'Alexey', avatar_emoji: '🎁', is_admin: true, can_use_ai: true },
@@ -69,6 +71,53 @@ describe('App', () => {
     });
   });
 
+  it('shows links to all wishlists on the homepage after login, own one first', async () => {
+    const members = [
+      { id: 3, slug: 'user-b', name: 'User B', avatar_emoji: '💅' },
+      { id: 2, slug: 'user-a', name: 'User A', avatar_emoji: '🌸' },
+      users[0],
+    ];
+    mockApi({ userList: members });
+    const guest = render(App);
+    await waitFor(() => expect(guest.container.textContent).toContain('Wishlist'));
+    expect(guest.container.querySelector('a[href="#/user-b"]')).toBeNull();
+    guest.unmount();
+
+    auth.setSession('test-token', users[0]);
+    const fetchApi = global.fetch;
+    global.fetch = vi.fn((url, options) =>
+      String(url) === '/api/auth/me' ? jsonResponse(users[0]) : fetchApi(url, options)
+    );
+    const { container } = render(App);
+    await waitFor(() => expect(container.querySelectorAll('a[href^="#/"]')).toHaveLength(3));
+    expect(
+      [...container.querySelectorAll('a[href^="#/"]')].map((link) => link.getAttribute('href'))
+    ).toEqual(['#/alexey', '#/user-a', '#/user-b']);
+    auth.logout();
+  });
+
+  it('says when a wishlist link is wrong', async () => {
+    window.location.hash = '#/nobody';
+    locale.set('en');
+    const { findByText, container } = render(App);
+    await findByText('Wishlist not found');
+    expect(container.textContent).not.toContain('Owner login');
+  });
+
+  it('offers to reset filters when nothing matches', async () => {
+    window.location.hash = '#/alexey';
+    locale.set('en');
+    mockApi({ gifts: [{ id: 1, name: 'Lamp', status: 'available', created_at: '2026-01-01' }] });
+    const { findByText, findByLabelText, container } = render(App);
+    await findByText('Lamp');
+    await fireEvent.input(await findByLabelText('Filter gifts...'), { target: { value: 'zzz' } });
+    await findByText('Nothing found');
+    await fireEvent.click(await findByText('Reset filters'));
+    await findByText('Lamp');
+    expect(container.textContent).not.toContain('Nothing found');
+    expect(document.documentElement.lang).toBe('en');
+  });
+
   it('opens root login with login field', async () => {
     const { container, getByRole } = render(App);
 
@@ -127,7 +176,7 @@ describe('App', () => {
 
   it('shows loading state initially', () => {
     const { container } = render(App);
-    expect(container.querySelector('.animate-spin')).toBeTruthy();
+    expect(container.textContent.includes('Loading')).toBeTruthy();
   });
 
   it('displays empty state when selected user has no gifts', async () => {

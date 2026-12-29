@@ -8,13 +8,14 @@
     "upstream": "Could not retrieve details from this page. Add them manually."
   },
   "app": {
-    "title": "🎁 Wishlist",
+    "title": "Wishlist",
     "addButton": "Add",
     "filterPlaceholder": "Filter gifts...",
     "noGifts": "No gifts",
     "noGiftsDescription": "Add the first gift to your wishlist!",
     "loading": "Loading...",
-    "error": "Error loading gifts"
+    "error": "Error loading gifts",
+    "noGiftsGuest": "The owner has not added any gifts yet."
   },
   "filters": {
     "all": "All",
@@ -32,17 +33,16 @@
     "sortByName": "By name",
     "sortByPrice": "By price",
     "sortByDate": "By date",
-    "more": "More..."
+    "more": "More...",
+    "title": "Filters",
+    "status": "Status",
+    "reset": "Reset filters",
+    "nothingFound": "Nothing found"
   },
   "priorities": {
-    "hot": "🔥 Really want",
-    "medium": "⭐ Would be nice",
-    "low": "💭 Just dreaming"
-  },
-  "priorityMapping": {
-    "🔥 Очень хочу": "hot",
-    "⭐ Было бы здорово": "medium",
-    "💭 Просто мечта": "low"
+    "hot": "Really want",
+    "medium": "Would be nice",
+    "low": "Just dreaming"
   },
   "status": {
     "available": "Available",
@@ -64,7 +64,9 @@
     "delete": "Delete",
     "cancel": "Cancel",
     "save": "Save",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "close": "Close",
+    "done": "Done"
   },
   "modals": {
     "add": {
@@ -83,11 +85,12 @@
       "price": "Price",
       "pricePlaceholder": "15000",
       "optional": "(optional)",
-      "aiSection": "🤖 AI Autofill",
+      "aiSection": "Autofill",
       "aiInputPlaceholder": "Paste a link or describe the gift (e.g.: I want PlayStation 5 for $500 from Amazon)",
-      "aiFillButton": "Fill with AI",
+      "aiFillButton": "Fill in",
       "aiFillButtonLoading": "Analyzing...",
-      "aiError": "AI Error"
+      "aiError": "AI Error",
+      "currency": "Currency"
     },
     "edit": {
       "title": "Edit gift"
@@ -158,7 +161,8 @@
   "giftCard": {
     "noPrice": "No price",
     "reservedBy": "Reserved by: {name}",
-    "reservedAt": "Reserved: {date}"
+    "reservedAt": "Reserved: {date}",
+    "viewDetails": "View details: {name}"
   },
   "settings": {
     "title": "Settings",
@@ -183,7 +187,13 @@
     "passwordMismatch": "Passwords don't match",
     "aiLanguage": "AI autofill language",
     "aiLanguageAuto": "Same as interface",
-    "aiLanguageHint": "AI writes the gift name and description in this language."
+    "aiLanguageHint": "AI writes the gift name and description in this language.",
+    "code": "Code",
+    "moveUp": "Move up: {name}",
+    "moveDown": "Move down: {name}",
+    "codeAndNameRequired": "Enter a code and a Russian name",
+    "nameToTranslateRequired": "Fill in at least one name",
+    "translationsFilled": "Translations filled"
   },
   "auth": {
     "login": "Login",
@@ -262,14 +272,14 @@
     "darkTheme": "Dark theme"
   },
   "categories": {
-    "electronics": "🔧 Electronics",
-    "home": "🏠 Smart Home",
-    "accessories": "🔋 Accessories",
-    "education": "📚 Education",
-    "games": "🎮 Games",
-    "clothing": "👔 Clothing",
-    "sports": "🏃 Sports",
-    "creativity": "🎨 Creativity"
+    "electronics": "Electronics",
+    "home": "Smart Home",
+    "accessories": "Accessories",
+    "education": "Education",
+    "games": "Games",
+    "clothing": "Clothing",
+    "sports": "Sports",
+    "creativity": "Creativity"
   },
   "users": {
     "kicker": "Hosted wishlist service",
@@ -338,7 +348,7 @@
       "mockup": {
         "label": "Wishlist example",
         "title": "Celebration wishlist",
-        "subtitle": "3 wishes · guest link",
+        "subtitle": "3 wishes",
         "shareLabel": "Guest link",
         "available": "Available",
         "reserved": "Reserved",
@@ -401,7 +411,7 @@
         "guestBody": "Open the link from the wishlist owner and reserve a gift without creating an account."
       },
       "footer": {
-        "tagline": "A private wishlist service · {year}",
+        "tagline": "A private wishlist service, {year}",
         "ownerAccess": "Owners sign in with username and password.",
         "guestAccess": "Guests open a wishlist from a direct link."
       }
@@ -454,17 +464,11 @@
         "label": "AI helps when enabled",
         "text": "Owners with AI access can paste a product link or a short description and let the app fill gift details."
       }
-    }
-  },
-  "categoryMapping": {
-    "🔧 Электроника и гаджеты": "electronics",
-    "🏠 Умный дом": "home",
-    "🔋 Аксессуары": "accessories",
-    "📚 Обучение и развитие": "education",
-    "🎮 Игры и развлечения": "games",
-    "👔 Одежда и стиль": "clothing",
-    "🏃 Спорт и здоровье": "sports",
-    "🎨 Творчество": "creativity"
+    },
+    "myWishlist": "My wishlist",
+    "onlyYou": "It is just you for now. Others will appear here once they accept an invite.",
+    "notFound": "Wishlist not found",
+    "notFoundDescription": "Check the link or ask the owner to send it again."
   },
   "serverErrors": {
     "RATE_LIMITED": "Too many attempts. Please try again later.",

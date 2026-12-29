@@ -1,7 +1,7 @@
 <script>
+  import Icon from './components/Icon.svelte';
   import { createEventDispatcher } from 'svelte';
-  import { fly, scale } from 'svelte/transition';
-  import { quintOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
   import { toasts } from './stores/toasts.js';
   import { locale } from './stores/locale.js';
   import { validators } from './utils/validation.js';
@@ -9,7 +9,7 @@
   import { parseGift, createUserGift, fetchCategories, fetchPriorities } from './utils/api.js';
   import { designSystem } from './utils/design-system.js';
   import { parsePrice } from './utils/price.js';
-  import { isBackdropActivation } from './utils/modal.js';
+  import { isBackdropActivation, dialogFocus, sheet } from './utils/modal.js';
 
   export let userSlug = null;
   export let canUseAi = false;
@@ -180,17 +180,18 @@
 <svelte:window on:keydown={handleKeydown} />
 
 <div
-  class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
-  transition:scale={{ duration: 200, start: 0.95, easing: quintOut }}
+  class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
+  transition:fade={{ duration: 200 }}
   on:click={handleClickOutside}
   on:keydown={handleBackdropKeydown}
   role="button"
   tabindex="-1"
-  aria-label="Close modal"
+  aria-label={$t('actions.close')}
 >
   <div
-    class="bg-ivory dark:bg-dark-bg backdrop-blur-xl rounded-modal shadow-raised border border-black/[0.08] dark:border-white/[0.08] w-full max-w-[var(--width-modal-lg)] max-h-[90vh] overflow-y-auto scrollbar-hide"
-    transition:fly={{ y: 50, opacity: 0, duration: 300 }}
+    class="bg-ivory dark:bg-sheet-dark rounded-modal shadow-raised w-full max-w-[var(--width-modal-lg)] max-h-[90vh] overflow-y-auto scrollbar-hide"
+    transition:sheet
+    {@attach dialogFocus}
     role="dialog"
     aria-modal="true"
     aria-labelledby="modal-title"
@@ -198,62 +199,50 @@
   >
     <!-- Header -->
     <div
-      class="relative sticky top-0 z-10 bg-ivory/95 dark:bg-dark-bg/95 backdrop-blur-xl border-b border-black/[0.08] dark:border-white/[0.08] px-7 py-5"
+      class="relative sticky top-0 z-10 bg-ivory dark:bg-sheet-dark border-b border-black/[0.08] dark:border-white/[0.08] px-5 py-4 sm:px-7"
     >
       <div class="flex items-center justify-between">
-        <h2
-          id="modal-title"
-          class="{designSystem.text['2xl']} {designSystem.text.weight.medium} {designSystem.text
-            .tracking.tighter} text-graphite dark:text-dark-text"
-        >
+        <h2 id="modal-title" class="text-xl font-semibold text-graphite dark:text-dark-text">
           {$t('modals.add.title')}
         </h2>
         <button
           on:click={() => dispatch('close')}
-          class="w-8 h-8 rounded-full {designSystem.color.neutral.background.surface} {designSystem
-            .color.neutral.background
-            .surfaceDark} hover:bg-red-100 dark:hover:bg-red-900/30 border {designSystem.color
-            .neutral.border
-            .DEFAULT} dark:border-white/[0.08] hover:border-red-400 dark:hover:border-red-700/50 flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95"
-          aria-label="Close"
+          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/[0.06] text-graphite transition-colors hover:bg-black/[0.10] dark:bg-white/[0.10] dark:text-dark-text dark:hover:bg-white/[0.15] sm:h-9 sm:w-9"
+          aria-label={$t('actions.close')}
         >
-          ✕
+          <Icon name="close" size={18} />
         </button>
       </div>
     </div>
 
     <!-- Body -->
-    <div class="p-7 space-y-5">
+    <div class="p-5 sm:px-7 space-y-5">
       {#if canUseAi}
         <!-- AI Autofill Section -->
-        <div
-          class="bg-indigo-50 dark:bg-indigo-900/10 border border-indigo-200/50 dark:border-indigo-700/30 rounded-[4px] p-4"
-        >
-          <h3
-            class="{designSystem.text.xs} {designSystem.text.weight.semibold} {designSystem.text
-              .tracking.widest} uppercase text-indigo-700 dark:text-indigo-300 mb-3"
-          >
+        <div class="border-b border-black/[0.08] pb-5 dark:border-white/[0.10]">
+          <h3 class="mb-2 text-sm font-medium text-black/70 dark:text-white/70">
             {$t('modals.add.aiSection')}
           </h3>
-          <div class="flex gap-2">
+          <div class="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               bind:value={aiText}
+              aria-label={$t('modals.add.aiSection')}
               placeholder={$t('modals.add.aiInputPlaceholder')}
               disabled={aiLoading}
               on:keydown={(e) => e.key === 'Enter' && handleAIFill()}
-              class="flex-1 px-4 py-2 bg-white/80 dark:bg-dark-bg/80 border {designSystem.color
+              class="flex-1 px-4 py-2 bg-white dark:bg-white/[0.08] border {designSystem.color
                 .neutral.border
-                .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 {designSystem
+                .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 {designSystem
                 .text
                 .sm} focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all disabled:opacity-50"
             />
             <button
               on:click={handleAIFill}
               disabled={aiLoading || !aiText.trim()}
-              class="{designSystem.text.spacing.button} rounded-none {designSystem.text.weight
-                .medium} {designSystem.text.tracking.tighter} {designSystem.text
-                .sm} bg-graphite dark:bg-black hover:bg-black dark:hover:bg-black text-white shadow-editorial transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              class="h-11 px-5 rounded-lg {designSystem.text.weight.medium} {designSystem.text
+                .tracking.tighter} {designSystem.text
+                .sm} bg-accent-600 hover:bg-accent-500 text-white transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               {aiLoading ? $t('modals.add.aiFillButtonLoading') : $t('modals.add.aiFillButton')}
             </button>
@@ -274,8 +263,8 @@
           bind:value={name}
           placeholder={$t('modals.add.namePlaceholder')}
           class="w-full {designSystem.text.spacing
-            .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-            .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
+            .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+            .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
           class:border-red-500={errors.name}
         />
         {#if errors.name}
@@ -284,7 +273,7 @@
       </div>
 
       <!-- Category & Priority -->
-      <div class="grid grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label
             for="gift-category"
@@ -295,8 +284,8 @@
             id="gift-category"
             bind:value={category}
             class="w-full {designSystem.text.spacing
-              .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-              .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
+              .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+              .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
           >
             <option value="">{$t('modals.add.category')}</option>
             {#each categories as cat (cat.code)}
@@ -315,8 +304,8 @@
             id="gift-priority"
             bind:value={priority}
             class="w-full {designSystem.text.spacing
-              .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-              .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
+              .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+              .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
           >
             {#each priorities as prio (prio.code)}
               <option value={prio.code}>{prio.name}</option>
@@ -338,8 +327,8 @@
           rows="3"
           placeholder={$t('modals.add.descriptionPlaceholder')}
           class="w-full {designSystem.text.spacing
-            .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-            .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all resize-none"
+            .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+            .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all resize-none"
           class:border-red-500={errors.description}
         ></textarea>
         {#if errors.description}
@@ -348,7 +337,7 @@
       </div>
 
       <!-- Price & Link -->
-      <div class="grid grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label
             for="gift-price"
@@ -362,16 +351,17 @@
               step="0.01"
               bind:value={priceAmount}
               placeholder="0.00"
-              class="flex-1 {designSystem.text.spacing
-                .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-                .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
+              class="min-w-0 flex-1 {designSystem.text.spacing
+                .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+                .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
               class:border-red-500={errors.price}
             />
             <select
               bind:value={priceCurrency}
-              class="w-20 {designSystem.text.spacing
-                .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-                .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
+              aria-label={$t('modals.add.currency')}
+              class="w-24 shrink-0 {designSystem.text.spacing
+                .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+                .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
             >
               <option value="EUR">€</option>
               <option value="USD">$</option>
@@ -395,8 +385,8 @@
             bind:value={link}
             placeholder={$t('modals.add.linkPlaceholder')}
             class="w-full {designSystem.text.spacing
-              .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-              .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
+              .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+              .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
             class:border-red-500={errors.link}
           />
           {#if errors.link}
@@ -418,8 +408,8 @@
           bind:value={imageUrl}
           placeholder={$t('modals.add.imagePlaceholder')}
           class="w-full {designSystem.text.spacing
-            .input} bg-white/80 dark:bg-dark-bg/80 border {designSystem.color.neutral.border
-            .DEFAULT} dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
+            .input} bg-white dark:bg-white/[0.08] border {designSystem.color.neutral.border
+            .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all"
           class:border-red-500={errors.imageUrl}
         />
         {#if errors.imageUrl}
@@ -430,8 +420,9 @@
 
     <!-- Footer -->
     <div
-      class="sticky bottom-0 bg-ivory/95 dark:bg-dark-bg/95 backdrop-blur-xl px-7 py-5 border-t {designSystem
-        .color.neutral.border.DEFAULT} dark:border-white/[0.08] flex gap-3 justify-end"
+      class="sticky bottom-0 bg-ivory dark:bg-sheet-dark px-5 py-4 sm:px-7 border-t {designSystem
+        .color.neutral.border
+        .DEFAULT} dark:border-white/[0.08] flex gap-3 justify-end max-sm:[&>button]:h-12 max-sm:[&>button]:flex-1"
     >
       <button
         on:click={() => dispatch('close')}

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, waitFor } from '@testing-library/svelte';
+import ViewGiftModal from '../src/lib/ViewGiftModal.svelte';
 import AddGiftModal from '../src/lib/AddGiftModal.svelte';
 import EditGiftModal from '../src/lib/EditGiftModal.svelte';
 import LoginModal from '../src/lib/LoginModal.svelte';
@@ -67,11 +68,60 @@ it('keeps the form open when Enter is pressed on a button inside it', async () =
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+it('closes a dialog by a long swipe down on phones only', async () => {
+  const onClose = vi.fn();
+  const gift = { id: 1, name: 'Lamp', status: 'available' };
+  const { getByRole } = render(ViewGiftModal, { props: { gift }, events: { close: onClose } });
+  const dialog = getByRole('dialog');
+  const swipe = async (distance) => {
+    await fireEvent.touchStart(dialog, { touches: [{ clientY: 100 }] });
+    await fireEvent.touchMove(dialog, { touches: [{ clientY: 100 + distance }] });
+    await fireEvent.touchEnd(dialog, { touches: [] });
+  };
+  await swipe(200);
+  expect(onClose).not.toHaveBeenCalled();
+  const { matchMedia } = window;
+  window.matchMedia = () => ({ matches: true });
+  await swipe(50);
+  expect(onClose).not.toHaveBeenCalled();
+  await swipe(200);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  window.matchMedia = matchMedia;
+});
+
+it('offers gift management in the gift dialog to the owner only', () => {
+  const gift = { id: 1, name: 'Lamp', status: 'available' };
+  const guest = render(ViewGiftModal, { props: { gift } });
+  expect(guest.queryByText('Edit')).toBeNull();
+  expect(guest.queryByText('Delete')).toBeNull();
+  guest.unmount();
+  const owner = render(ViewGiftModal, { props: { gift, isOwner: true } });
+  expect(owner.getByText('Edit')).toBeTruthy();
+  expect(owner.getByText('Delete')).toBeTruthy();
+});
+
+it('moves focus into a dialog, keeps Tab inside and gives focus back', async () => {
+  const opener = document.body.appendChild(document.createElement('button'));
+  opener.focus();
+  const { container, unmount } = render(AddGiftModal, { props: { userSlug: 'a' } });
+  const dialog = container.querySelector('[role=dialog]');
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  const buttons = [...dialog.querySelectorAll('button')];
+  buttons.at(-1).focus();
+  await fireEvent.keyDown(buttons.at(-1), { key: 'Tab' });
+  expect(document.activeElement).toBe(buttons[0]);
+  await fireEvent.keyDown(buttons[0], { key: 'Tab', shiftKey: true });
+  expect(document.activeElement).toBe(buttons.at(-1));
+  unmount();
+  expect(document.activeElement).toBe(opener);
+  opener.remove();
+});
+
 it('Escape leaves category editing first and closes settings second', async () => {
   auth.setSession('t', user(true));
   const onClose = vi.fn();
-  const { container, findByText } = render(SettingsModal, { events: { close: onClose } });
-  await fireEvent.click(await findByText('✏️'));
+  const { container, findByTitle } = render(SettingsModal, { events: { close: onClose } });
+  await fireEvent.click(await findByTitle('Edit'));
   const input = container.querySelector('[role=dialog] input');
   await fireEvent.keyDown(input, { key: 'Escape' });
   expect(onClose).not.toHaveBeenCalled();

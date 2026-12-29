@@ -1,12 +1,11 @@
 <script>
+  import Icon from './components/Icon.svelte';
   import { createEventDispatcher, onMount } from 'svelte';
-  import { fly, scale } from 'svelte/transition';
-  import { quintOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
   import { locale } from './stores/locale.js';
   import { toasts } from './stores/toasts.js';
   import { t } from './utils/i18n.js';
-  import { designSystem } from './utils/design-system.js';
-  import { isBackdropActivation } from './utils/modal.js';
+  import { isBackdropActivation, dialogFocus, sheet } from './utils/modal.js';
   import {
     fetchCategories,
     fetchPriorities,
@@ -160,7 +159,7 @@
 
   async function saveItem() {
     if (!editForm.code.trim() || !editForm.name_ru.trim()) {
-      toasts.error('Code and Russian name are required');
+      toasts.error($t('settings.codeAndNameRequired'));
       return;
     }
 
@@ -226,7 +225,7 @@
     }
 
     if (!sourceText) {
-      toasts.error('Fill in at least one name to translate');
+      toasts.error($t('settings.nameToTranslateRequired'));
       return;
     }
 
@@ -242,7 +241,7 @@
         }
       }
       editForm = editForm; // trigger reactivity
-      toasts.success('Translations filled');
+      toasts.success($t('settings.translationsFilled'));
     } catch (e) {
       toasts.error(e.message || 'Translation failed');
     } finally {
@@ -415,19 +414,21 @@
 <svelte:window on:keydown={handleKeydown} />
 
 <div
-  class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
-  transition:scale={{ duration: 200, start: 0.95, easing: quintOut }}
+  class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
+  transition:fade={{ duration: 200 }}
   on:click={handleClickOutside}
   on:keydown={handleBackdropKeydown}
   role="button"
   tabindex="-1"
-  aria-label="Close modal"
+  aria-label={$t('actions.close')}
 >
   <div
-    class="bg-ivory dark:bg-dark-bg backdrop-blur-xl rounded-modal shadow-raised border border-black/[0.08] dark:border-white/[0.08] flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden"
-    transition:fly={{ y: 50, opacity: 0, duration: 300 }}
+    class="bg-ivory dark:bg-sheet-dark rounded-modal shadow-raised flex h-[88dvh] w-full max-w-5xl flex-col overflow-hidden"
+    transition:sheet
+    {@attach dialogFocus}
     role="dialog"
     aria-modal="true"
+    aria-label={$t('settings.title')}
     tabindex="-1"
   >
     <!-- Header -->
@@ -435,71 +436,65 @@
       class="px-5 sm:px-6 py-4 border-b border-black/[0.08] dark:border-white/[0.08] flex items-center justify-between flex-shrink-0"
     >
       <div>
-        <p class="text-xs font-medium uppercase text-black/40 dark:text-white/40">
+        <h2 class="text-xl font-semibold text-graphite dark:text-dark-text">
           {$t('settings.title')}
-        </p>
-        <h2
-          class="{designSystem.text['2xl']} {designSystem.text.weight.medium} {designSystem.text
-            .tracking.tighter} text-graphite dark:text-dark-text"
-        >
-          {tabTitle}
         </h2>
       </div>
       <button
         on:click={() => dispatch('close')}
-        class="w-8 h-8 rounded-full bg-black/5 dark:bg-white/5 hover:bg-red-100 dark:hover:bg-red-900/30 flex items-center justify-center transition-all hover:scale-110 active:scale-95"
-        aria-label="Close settings"
+        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/[0.06] text-graphite transition-colors hover:bg-black/[0.10] dark:bg-white/[0.10] dark:text-dark-text dark:hover:bg-white/[0.15] sm:h-9 sm:w-9"
+        aria-label={$t('actions.close')}
       >
-        ✕
+        <Icon name="close" size={18} />
       </button>
     </div>
 
     <div class="flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[220px_1fr]">
       <!-- Tabs -->
       <nav
-        class="grid auto-rows-min grid-cols-2 content-start gap-2 border-b border-black/[0.08] p-3 dark:border-white/[0.08] md:flex md:flex-col md:border-b-0 md:border-r"
-        aria-label="Settings sections"
+        class="flex scrollbar-hide shrink-0 gap-1 overflow-x-auto border-b border-black/[0.08] p-3 dark:border-white/[0.08] md:flex-col md:border-b-0 md:border-r"
+        aria-label={$t('settings.title')}
       >
         {#if authUser?.is_admin}
           <button
             on:click={() => switchTab('categories')}
-            class="flex h-10 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
+            class="flex h-11 shrink-0 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
             'categories'
-              ? 'bg-graphite text-white shadow-editorial'
+              ? 'bg-black/[0.08] text-graphite dark:bg-white/[0.14] dark:text-dark-text'
               : 'text-graphite dark:text-dark-text hover:bg-black/5 dark:hover:bg-white/5'}"
           >
-            <span>🏷️ {$t('settings.categories')}</span>
+            <span>{$t('settings.categories')}</span>
             <span class="text-xs opacity-60">{categories.length}</span>
           </button>
           <button
             on:click={() => switchTab('priorities')}
-            class="flex h-10 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
+            class="flex h-11 shrink-0 items-center justify-between gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
             'priorities'
-              ? 'bg-graphite text-white shadow-editorial'
+              ? 'bg-black/[0.08] text-graphite dark:bg-white/[0.14] dark:text-dark-text'
               : 'text-graphite dark:text-dark-text hover:bg-black/5 dark:hover:bg-white/5'}"
           >
-            <span>⭐ {$t('settings.priorities')}</span>
+            <span>{$t('settings.priorities')}</span>
             <span class="text-xs opacity-60">{priorities.length}</span>
           </button>
         {/if}
         <button
           on:click={() => switchTab('profile')}
-          class="flex h-10 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
+          class="flex h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
           'profile'
-            ? 'bg-graphite text-white shadow-editorial'
+            ? 'bg-black/[0.08] text-graphite dark:bg-white/[0.14] dark:text-dark-text'
             : 'text-graphite dark:text-dark-text hover:bg-black/5 dark:hover:bg-white/5'}"
         >
-          👤 {$t('settings.profile')}
+          {$t('settings.profile')}
         </button>
         {#if authUser?.is_admin}
           <button
             on:click={() => switchTab('admin')}
-            class="flex h-10 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
+            class="flex h-11 shrink-0 items-center gap-2 rounded-lg px-3 text-left text-sm font-medium transition-all md:h-auto md:py-2 {activeTab ===
             'admin'
-              ? 'bg-graphite text-white shadow-editorial'
+              ? 'bg-black/[0.08] text-graphite dark:bg-white/[0.14] dark:text-dark-text'
               : 'text-graphite dark:text-dark-text hover:bg-black/5 dark:hover:bg-white/5'}"
           >
-            🛠️ {$t('admin.title')}
+            {$t('admin.title')}
           </button>
         {/if}
       </nav>
@@ -509,14 +504,14 @@
         <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h3 class="text-lg font-medium text-graphite dark:text-dark-text">{tabTitle}</h3>
-            <p class="mt-1 text-sm text-black/50 dark:text-white/50">{tabDescription}</p>
+            <p class="mt-1 text-sm text-black/60 dark:text-white/60">{tabDescription}</p>
           </div>
           {#if !editingItem && (activeTab === 'categories' || activeTab === 'priorities')}
             <button
               on:click={() => startEdit(currentType)}
-              class="h-10 rounded-full bg-indigo-600 px-4 text-sm font-medium text-white shadow-editorial transition-all hover:bg-indigo-500"
+              class="h-10 rounded-full bg-accent-600 px-4 text-sm font-medium text-white transition-all hover:bg-accent-500"
             >
-              + {$t('settings.add')}
+              {$t('settings.add')}
             </button>
           {/if}
         </div>
@@ -531,13 +526,13 @@
                   type="email"
                   bind:value={inviteEmail}
                   placeholder={$t('settings.email')}
-                  class="px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
                 <input
                   type="text"
                   bind:value={inviteNameHint}
                   placeholder={$t('admin.nameHint')}
-                  class="px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
               </div>
               <label class="flex items-center gap-2 text-sm text-graphite dark:text-dark-text">
@@ -546,7 +541,7 @@
               </label>
               <button
                 on:click={createInvite}
-                class="px-4 py-2 rounded-full text-sm font-medium bg-graphite text-white hover:bg-black transition-all"
+                class="px-4 py-2 rounded-full text-sm font-medium bg-accent-600 text-white hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400 transition-all"
               >
                 {$t('admin.createInvite')}
               </button>
@@ -560,7 +555,7 @@
                   />
                   <button
                     on:click={copyInviteUrl}
-                    class="px-4 py-2 rounded-full text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-500 transition-all"
+                    class="px-4 py-2 rounded-full text-sm font-medium bg-accent-600 text-white hover:bg-accent-500 transition-all"
                   >
                     {$t('admin.copyLink')}
                   </button>
@@ -573,7 +568,7 @@
             {#if adminLoading}
               <div class="flex justify-center py-8">
                 <div
-                  class="animate-spin rounded-full h-8 w-8 border-2 border-indigo-500 border-t-transparent"
+                  class="animate-spin rounded-full h-8 w-8 border-2 border-accent-500 border-t-transparent"
                 ></div>
               </div>
             {:else}
@@ -629,13 +624,13 @@
                       <div class="text-sm font-medium text-graphite dark:text-dark-text">
                         {invite.name_hint || invite.email || $t('admin.invite')}
                       </div>
-                      <div class="text-xs text-black/40 dark:text-white/40">
+                      <div class="text-xs text-black/60 dark:text-white/60">
                         {invite.status} · {$t('admin.expires')}
                         {new Date(invite.expires_at).toLocaleDateString()}
                       </div>
                     </div>
                     {#if invite.can_use_ai}
-                      <span class="text-xs text-indigo-600 dark:text-indigo-300">AI</span>
+                      <span class="text-xs text-accent-600 dark:text-accent-300">AI</span>
                     {/if}
                     {#if invite.status === 'active'}
                       <button
@@ -666,12 +661,12 @@
                   id="profile-email"
                   bind:value={profileEmail}
                   placeholder="user@example.com"
-                  class="flex-1 px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="flex-1 px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
                 <button
                   on:click={saveProfile}
                   disabled={profileSaving}
-                  class="px-4 py-2 rounded-full text-sm font-medium bg-graphite text-white hover:bg-black transition-all disabled:opacity-50"
+                  class="px-4 py-2 rounded-full text-sm font-medium bg-accent-600 text-white hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400 transition-all disabled:opacity-50"
                 >
                   {profileSaving ? '...' : $t('actions.save')}
                 </button>
@@ -692,7 +687,7 @@
                   on:change={saveAiLanguage}
                   disabled={aiLanguageSaving}
                   aria-describedby="profile-ai-language-hint"
-                  class="w-full px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="w-full px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 >
                   <option value="">{$t('settings.aiLanguageAuto')}</option>
                   <option value="ru" lang="ru">Русский</option>
@@ -726,7 +721,7 @@
                   type="password"
                   bind:value={currentPassword}
                   placeholder="••••••••"
-                  class="w-full px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="w-full px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
               </div>
               <div>
@@ -740,7 +735,7 @@
                   type="password"
                   bind:value={newPassword}
                   placeholder="••••••••"
-                  class="w-full px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="w-full px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
               </div>
               <div>
@@ -754,13 +749,13 @@
                   type="password"
                   bind:value={confirmPassword}
                   placeholder="••••••••"
-                  class="w-full px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="w-full px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
               </div>
               <button
                 on:click={savePassword}
                 disabled={passwordSaving || !currentPassword || !newPassword || !confirmPassword}
-                class="px-4 py-2 rounded-full text-sm font-medium bg-graphite text-white hover:bg-black transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                class="px-4 py-2 rounded-full text-sm font-medium bg-accent-600 text-white hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {passwordSaving ? $t('app.loading') : $t('settings.changePassword')}
               </button>
@@ -769,7 +764,7 @@
         {:else if loading}
           <div class="flex justify-center py-8">
             <div
-              class="animate-spin rounded-full h-8 w-8 border-2 border-indigo-500 border-t-transparent"
+              class="animate-spin rounded-full h-8 w-8 border-2 border-accent-500 border-t-transparent"
             ></div>
           </div>
         {:else if editingItem}
@@ -780,7 +775,7 @@
                 <label
                   for="settings-item-code"
                   class="block text-xs font-medium text-black/60 dark:text-white/60 mb-1"
-                  >Code *</label
+                  >{$t('settings.code')} *</label
                 >
                 <input
                   id="settings-item-code"
@@ -788,7 +783,7 @@
                   bind:value={editForm.code}
                   disabled={editingItem.code !== null}
                   placeholder="electronics"
-                  class="w-full px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text disabled:opacity-50"
+                  class="w-full px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text disabled:opacity-50"
                 />
               </div>
               <div>
@@ -802,7 +797,7 @@
                   type="text"
                   bind:value={editForm.emoji}
                   placeholder="📦"
-                  class="w-full px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="w-full px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
               </div>
               <div>
@@ -815,7 +810,7 @@
                   id="settings-item-sort-order"
                   type="number"
                   bind:value={editForm.sort_order}
-                  class="w-full px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="w-full px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
               </div>
             </div>
@@ -830,38 +825,38 @@
                   <button
                     on:click={aiTranslate}
                     disabled={translating}
-                    class="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-all disabled:opacity-50"
+                    class="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-accent-50 dark:bg-accent-900/20 text-accent-600 dark:text-accent-400 hover:bg-accent-100 dark:hover:bg-accent-900/30 transition-all disabled:opacity-50"
                   >
-                    {translating ? '⏳' : '✨'} AI
+                    {$t(translating ? 'app.loading' : 'modals.add.aiFillButton')}
                   </button>
                 {/if}
               </div>
 
               <div class="flex items-center gap-2">
-                <span class="text-lg w-8 text-center">🇷🇺</span>
+                <span class="w-8 text-sm text-black/60 dark:text-white/60">RU</span>
                 <input
                   type="text"
                   bind:value={editForm.name_ru}
                   placeholder="Название (RU) *"
-                  class="flex-1 px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="flex-1 px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
               </div>
               <div class="flex items-center gap-2">
-                <span class="text-lg w-8 text-center">🇬🇧</span>
+                <span class="w-8 text-sm text-black/60 dark:text-white/60">EN</span>
                 <input
                   type="text"
                   bind:value={editForm.name_en}
                   placeholder="Name (EN)"
-                  class="flex-1 px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="flex-1 px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
               </div>
               <div class="flex items-center gap-2">
-                <span class="text-lg w-8 text-center">🇷🇸</span>
+                <span class="w-8 text-sm text-black/60 dark:text-white/60">SR</span>
                 <input
                   type="text"
                   bind:value={editForm.name_sr}
                   placeholder="Naziv (SR)"
-                  class="flex-1 px-3 py-2 text-sm bg-white/80 dark:bg-dark-bg/80 border border-black/[0.08] dark:border-white/[0.08] rounded-none text-graphite dark:text-dark-text"
+                  class="flex-1 px-3 py-2 text-sm bg-white dark:bg-white/[0.08] border border-black/[0.08] dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text"
                 />
               </div>
             </div>
@@ -876,7 +871,7 @@
               <button
                 on:click={saveItem}
                 disabled={saving}
-                class="px-4 py-2 rounded-full text-sm font-medium bg-graphite text-white hover:bg-black transition-all disabled:opacity-50"
+                class="px-4 py-2 rounded-full text-sm font-medium bg-accent-600 text-white hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400 transition-all disabled:opacity-50"
               >
                 {saving ? $t('app.loading') : $t('actions.save')}
               </button>
@@ -885,62 +880,58 @@
         {:else}
           <!-- List -->
           <div
-            class="overflow-hidden rounded-xl border border-black/[0.08] bg-white/55 dark:border-white/[0.08] dark:bg-white/[0.04]"
+            class="overflow-hidden rounded-xl border border-black/[0.08] bg-white dark:border-white/[0.08] dark:bg-white/[0.06]"
           >
             {#each currentList as item, idx (item.code)}
               <div
-                class="flex items-center gap-4 border-b border-black/[0.06] px-4 py-3 last:border-b-0 dark:border-white/[0.06]"
+                class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-black/[0.06] px-4 py-3 last:border-b-0 dark:border-white/[0.06] sm:flex-nowrap"
               >
                 <span
                   class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-black/[0.04] text-xl dark:bg-white/[0.06]"
                   >{item.emoji}</span
                 >
                 <div class="min-w-0 flex-1">
-                  <div class="truncate text-sm font-medium text-graphite dark:text-dark-text">
+                  <div class="break-words text-sm font-medium text-graphite dark:text-dark-text">
                     {item.name}
                   </div>
-                  <div
-                    class="mt-0.5 flex items-center gap-2 text-xs text-black/40 dark:text-white/40"
-                  >
-                    <span>{item.code}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{$t('settings.sortOrder')} {item.sort_order}</span>
-                  </div>
+                  <div class="text-sm text-black/60 dark:text-white/60">{item.code}</div>
                 </div>
 
-                <div class="flex items-center gap-1">
+                <div class="flex w-full items-center justify-end gap-1 sm:w-auto">
                   <button
                     on:click={() => moveItem(currentType, item.code, 'up')}
                     disabled={idx === 0}
-                    class="flex h-8 w-8 items-center justify-center rounded-full text-xs text-black/35 transition-colors hover:bg-black/5 hover:text-black disabled:cursor-default disabled:opacity-20 dark:text-white/35 dark:hover:bg-white/10 dark:hover:text-white"
-                    >▲</button
+                    class="flex h-11 w-11 items-center justify-center rounded-full text-xs text-graphite dark:text-dark-text transition-colors hover:bg-black/5 disabled:cursor-default disabled:opacity-20 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+                    aria-label={$t('settings.moveUp', { name: item.name })}
+                    ><Icon name="up" size={18} /></button
                   >
                   <button
                     on:click={() => moveItem(currentType, item.code, 'down')}
                     disabled={idx === currentList.length - 1}
-                    class="flex h-8 w-8 items-center justify-center rounded-full text-xs text-black/35 transition-colors hover:bg-black/5 hover:text-black disabled:cursor-default disabled:opacity-20 dark:text-white/35 dark:hover:bg-white/10 dark:hover:text-white"
-                    >▼</button
+                    class="flex h-11 w-11 items-center justify-center rounded-full text-xs text-graphite dark:text-dark-text transition-colors hover:bg-black/5 disabled:cursor-default disabled:opacity-20 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+                    aria-label={$t('settings.moveDown', { name: item.name })}
+                    ><Icon name="down" size={18} /></button
                   >
                   <button
                     on:click={() => startEdit(currentType, item)}
-                    class="flex h-8 w-8 items-center justify-center rounded-full text-sm transition-all hover:bg-black/10 dark:hover:bg-white/10"
+                    class="flex h-11 w-11 items-center justify-center rounded-full text-sm transition-all hover:bg-black/10 dark:hover:bg-white/10"
                     title={$t('actions.edit')}
+                    aria-label={`${$t('actions.edit')}: ${item.name}`}
+                    ><Icon name="edit" size={18} /></button
                   >
-                    ✏️
-                  </button>
                   <button
                     on:click={() => deleteItem(currentType, item.code)}
-                    class="flex h-8 w-8 items-center justify-center rounded-full text-sm transition-all hover:bg-red-100 dark:hover:bg-red-900/20"
+                    class="flex h-11 w-11 items-center justify-center rounded-full text-sm transition-all hover:bg-red-100 dark:hover:bg-red-900/20"
                     title={$t('actions.delete')}
+                    aria-label={`${$t('actions.delete')}: ${item.name}`}
+                    ><Icon name="trash" size={18} /></button
                   >
-                    🗑️
-                  </button>
                 </div>
               </div>
             {/each}
 
             {#if currentList.length === 0}
-              <p class="text-sm text-black/40 dark:text-white/40 text-center py-8">
+              <p class="text-sm text-black/60 dark:text-white/60 text-center py-8">
                 {$t('settings.empty')}
               </p>
             {/if}

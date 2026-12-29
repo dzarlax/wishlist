@@ -8,7 +8,7 @@
 
   const dispatch = createEventDispatcher<{ updated: { id: number; email: string } }>();
   const actionClass =
-    'font-medium text-indigo-700 underline decoration-indigo-700/60 underline-offset-2 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:text-indigo-300 dark:decoration-indigo-300/60 dark:hover:text-indigo-200';
+    'font-medium text-accent-700 underline decoration-accent-700/60 underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:text-accent-300 dark:decoration-accent-300/60 dark:hover:text-accent-200';
   let action: 'email' | 'reset' | null = null;
   let email = '';
   let busy = false;
@@ -118,7 +118,7 @@
       {#if link}
         <button
           type="button"
-          class="rounded-lg bg-indigo-600 px-3 py-2 text-white"
+          class="rounded-lg bg-accent-600 px-3 py-2 text-white"
           on:click={copyLink}
         >
           {$t('admin.copyLink')}
@@ -127,7 +127,7 @@
         <button
           type="submit"
           disabled={busy}
-          class="rounded-lg bg-indigo-600 px-3 py-2 text-white disabled:opacity-50"
+          class="rounded-lg bg-accent-600 px-3 py-2 text-white disabled:opacity-50"
         >
           {busy
             ? $t('app.loading')

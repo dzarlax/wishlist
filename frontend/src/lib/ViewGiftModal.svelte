@@ -1,10 +1,11 @@
 <script>
+  import Icon from './components/Icon.svelte';
   import { createEventDispatcher } from 'svelte';
-  import { fly, scale } from 'svelte/transition';
-  import { quintOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
   import { t, formatPrice, formatDate } from './utils/i18n.js';
-  import { getPriorityColors } from './utils/design-system.js';
-  import { isBackdropActivation } from './utils/modal.js';
+  import { copyText } from './utils/clipboard.js';
+  import { toasts } from './stores/toasts.js';
+  import { isBackdropActivation, dialogFocus, sheet } from './utils/modal.js';
 
   export let gift;
   export let isOwner = false;
@@ -12,9 +13,7 @@
 
   const dispatch = createEventDispatcher();
 
-  $: priorityColors = gift.priority_code ? getPriorityColors(gift.priority_code) : null;
-  $: hasPrice = Boolean(gift.price_display || gift.price);
-  $: displayPrice = gift.price_display || (gift.price ? $formatPrice(gift.price) : '');
+  $: displayPrice = $formatPrice(gift);
   $: statusLabel =
     gift.status === 'reserved' && !isOwner
       ? isGuestReservationOwner
@@ -23,14 +22,21 @@
       : gift.status === 'available'
         ? $t('status.available')
         : $t(`status.${gift.status}`);
-  $: statusTone =
-    gift.status === 'reserved'
-      ? 'bg-amber-100 text-amber-700 border-amber-300 dark:bg-amber-900/25 dark:text-amber-200 dark:border-amber-700/60'
-      : gift.status === 'purchased'
-        ? 'bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-900/25 dark:text-emerald-200 dark:border-emerald-700/60'
-        : gift.status === 'gifted'
-          ? 'bg-sky-100 text-sky-700 border-sky-300 dark:bg-sky-900/25 dark:text-sky-200 dark:border-sky-700/60'
-          : 'bg-white text-black/70 border-black/[0.08] dark:bg-white/[0.05] dark:text-white/75 dark:border-white/[0.08]';
+  async function copyGiftLink() {
+    try {
+      await copyText(gift.link);
+      toasts.success($t('toasts.copySuccess'));
+    } catch {
+      toasts.error($t('users.linkCopyFailed'));
+    }
+  }
+
+  const row =
+    'flex min-h-12 w-full items-center gap-3 px-4 text-left text-graphite transition-colors hover:bg-black/[0.03] active:bg-black/[0.07] dark:text-dark-text dark:hover:bg-white/[0.04]';
+  const primary =
+    'inline-flex h-12 flex-1 items-center justify-center rounded-full bg-accent-600 px-6 font-semibold text-white transition-colors hover:bg-accent-500 dark:bg-accent-500 dark:hover:bg-accent-400';
+  const secondary =
+    'inline-flex h-12 flex-1 items-center justify-center rounded-full bg-black/[0.06] px-6 font-medium text-graphite transition-colors hover:bg-black/[0.10] dark:bg-white/[0.12] dark:text-dark-text dark:hover:bg-white/[0.18]';
 
   function handleKeydown(e) {
     if (e.key === 'Escape') {
@@ -54,173 +60,147 @@
 <svelte:window on:keydown={handleKeydown} />
 
 <div
-  class="modal-backdrop fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-6 bg-black/80 backdrop-blur-md"
-  transition:scale={{ duration: 200, start: 0.95, easing: quintOut }}
+  class="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/40"
+  transition:fade={{ duration: 200 }}
   on:click={handleClickOutside}
   on:keydown={handleBackdropKeydown}
   role="button"
   tabindex="-1"
-  aria-label="Close modal"
+  aria-label={$t('actions.close')}
 >
   <div
-    class="bg-ivory dark:bg-dark-bg rounded-modal shadow-raised border border-black/[0.08] dark:border-white/[0.08] w-full max-w-[var(--width-modal-lg)] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto scrollbar-hide"
-    transition:fly={{ y: 50, opacity: 0, duration: 300 }}
+    class="bg-ivory dark:bg-sheet-dark rounded-modal shadow-raised w-full max-w-[var(--width-modal-lg)] max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto scrollbar-hide"
+    transition:sheet
+    {@attach dialogFocus}
     role="dialog"
     aria-modal="true"
     aria-labelledby="gift-modal-title"
     tabindex="-1"
   >
     <div
-      class="sticky top-0 z-20 bg-ivory/95 dark:bg-dark-bg/95 backdrop-blur-xl border-b border-black/[0.08] dark:border-white/[0.08] px-5 py-4 sm:px-7"
+      class="sticky top-0 z-20 flex items-start justify-between gap-3 bg-ivory px-5 pb-3 pt-4 dark:bg-sheet-dark sm:px-7 sm:pt-6"
     >
-      <div class="flex items-center justify-between gap-3">
-        <span
-          class="inline-flex min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold {statusTone}"
-        >
-          {statusLabel}
-        </span>
-        <button
-          on:click={() => dispatch('close')}
-          class="w-9 h-9 shrink-0 rounded-full bg-surface dark:bg-surface-dark hover:bg-red-100 dark:hover:bg-red-900/30 border border-black/[0.08] dark:border-white/[0.08] hover:border-red-400 dark:hover:border-red-700/50 flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95"
-          aria-label="Close"
-        >
-          ✕
-        </button>
-      </div>
-    </div>
-
-    <div class="px-5 py-5 pb-28 space-y-5 sm:px-7 sm:pb-32">
-      {#if gift.image_url}
-        <div
-          class="rounded-modal overflow-hidden border border-black/[0.08] dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.03]"
-        >
-          <img
-            src={gift.image_url}
-            alt={gift.name}
-            class="w-full max-h-72 sm:max-h-80 object-contain"
-          />
-        </div>
-      {/if}
-
-      <div class="space-y-3">
+      <div class="min-w-0">
         <h2
           id="gift-modal-title"
-          class="text-2xl sm:text-3xl font-medium text-graphite dark:text-dark-text leading-tight"
+          class="break-words text-xl font-semibold leading-snug text-graphite dark:text-dark-text sm:text-2xl"
         >
           {gift.name}
         </h2>
-
-        <div class="flex gap-2 flex-wrap">
-          {#if gift.category_code}
-            <span
-              class="px-3 py-1.5 rounded-full text-sm text-black/55 dark:text-white/55 bg-surface dark:bg-surface-dark border border-black/[0.08] dark:border-white/[0.08]"
-            >
-              {$t(`categories.${gift.category_code}`)}
-            </span>
-          {/if}
-
-          {#if gift.priority_code}
-            <span
-              class="px-3 py-1.5 rounded-full text-sm {priorityColors.bg} {priorityColors.text} {priorityColors.border} border"
-            >
-              {$t(`priorities.${gift.priority_code}`)}
-            </span>
-          {/if}
-        </div>
+        <p class="mt-1 text-black/60 dark:text-white/60">
+          {displayPrice || $t('giftCard.noPrice')}
+        </p>
       </div>
+      <button
+        on:click={() => dispatch('close')}
+        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/[0.06] text-graphite transition-colors hover:bg-black/[0.10] dark:bg-white/[0.10] dark:text-dark-text dark:hover:bg-white/[0.15] sm:h-9 sm:w-9"
+        aria-label={$t('actions.close')}
+      >
+        <Icon name="close" size={18} />
+      </button>
+    </div>
+
+    <div class="space-y-5 px-5 pb-5 sm:px-7 sm:pb-7">
+      {#if gift.image_url}
+        <img
+          src={gift.image_url}
+          alt={gift.name}
+          class="max-h-72 w-full rounded-xl bg-white object-contain sm:max-h-80"
+        />
+      {/if}
 
       {#if gift.description}
-        <section class="space-y-2">
-          <h3 class="text-sm font-semibold text-black/70 dark:text-white/70">
-            {$t('modals.view.description')}
-          </h3>
-          <p class="text-graphite dark:text-dark-text leading-relaxed whitespace-pre-wrap">
-            {gift.description}
-          </p>
-        </section>
-      {/if}
-
-      {#if isOwner && (gift.created_at || gift.reserved_at)}
-        <section
-          class="rounded-modal border border-black/[0.08] dark:border-white/[0.08] bg-white/55 dark:bg-white/[0.03] p-4 space-y-2"
+        <p
+          class="whitespace-pre-wrap break-words leading-relaxed text-graphite dark:text-dark-text"
         >
-          {#if gift.reserved_at}
-            <p class="text-sm text-black/60 dark:text-white/60">
-              {$t('modals.view.reservedAt')}: {$formatDate(gift.reserved_at)}
-            </p>
+          {gift.description}
+        </p>
+      {/if}
+
+      <dl
+        class="divide-y divide-black/[0.08] rounded-xl bg-white px-4 dark:divide-white/[0.10] dark:bg-white/[0.08] [&>div]:flex [&>div]:min-h-12 [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&>div]:py-2 [&_dd]:text-right [&_dd]:text-black/60 dark:[&_dd]:text-white/60 [&_dt]:text-graphite dark:[&_dt]:text-dark-text"
+      >
+        <div>
+          <dt>{$t('filters.status')}</dt>
+          <dd>{statusLabel}</dd>
+        </div>
+        {#if gift.priority_code}
+          <div>
+            <dt>{$t('modals.add.priority')}</dt>
+            <dd>{$t(`priorities.${gift.priority_code}`)}</dd>
+          </div>
+        {/if}
+        {#if gift.category_code}
+          <div>
+            <dt>{$t('modals.add.category')}</dt>
+            <dd>{$t(`categories.${gift.category_code}`)}</dd>
+          </div>
+        {/if}
+        {#if isOwner && gift.reserved_at}
+          <div>
+            <dt>{$t('modals.view.reservedAt')}</dt>
+            <dd>{$formatDate(gift.reserved_at)}</dd>
+          </div>
+        {/if}
+        {#if isOwner && gift.created_at}
+          <div>
+            <dt>{$t('modals.view.createdAt')}</dt>
+            <dd>{$formatDate(gift.created_at)}</dd>
+          </div>
+        {/if}
+      </dl>
+
+      {#if gift.link || isOwner}
+        <div
+          class="divide-y divide-black/[0.08] overflow-hidden rounded-xl bg-white dark:divide-white/[0.10] dark:bg-white/[0.08]"
+        >
+          {#if gift.link}
+            <a href={gift.link} target="_blank" rel="noopener noreferrer" class={row}>
+              <Icon name="open" />{$t('modals.view.openGiftPage')}
+            </a>
+            <button on:click={copyGiftLink} class={row}>
+              <Icon name="link" />{$t('actions.copyLink')}
+            </button>
           {/if}
-          {#if gift.created_at}
-            <p class="text-sm text-black/60 dark:text-white/60">
-              {$t('modals.view.createdAt')}: {$formatDate(gift.created_at)}
-            </p>
+          {#if isOwner}
+            <button on:click={() => dispatch('edit')} class={row}>
+              <Icon name="edit" />{$t('actions.edit')}
+            </button>
+            {#if gift.status !== 'gifted'}
+              <button on:click={() => dispatch('gifted')} class={row}>
+                <Icon name="check" />{$t('actions.markGifted')}
+              </button>
+            {/if}
+            <button
+              on:click={() => dispatch('delete')}
+              class="flex min-h-12 w-full items-center gap-3 px-4 text-left text-red-700 transition-colors hover:bg-red-500/10 dark:text-red-300"
+            >
+              <Icon name="trash" />{$t('actions.delete')}
+            </button>
           {/if}
-        </section>
+        </div>
       {/if}
     </div>
 
-    <div
-      class="sticky bottom-0 z-20 border-t border-black/[0.08] dark:border-white/[0.08] bg-ivory/95 dark:bg-dark-bg/95 backdrop-blur-xl px-5 py-4 sm:px-7"
-    >
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold text-black/45 dark:text-white/45">
-            {$t('modals.view.price')}
-          </p>
-          {#if hasPrice}
-            <p
-              class="font-mono text-xl font-medium tracking-tight text-emerald-600 dark:text-emerald-400"
-            >
-              {displayPrice}
-            </p>
-          {:else}
-            <p class="text-sm font-medium text-black/60 dark:text-white/60">
-              {$t('giftCard.noPrice')}
-            </p>
-          {/if}
-        </div>
-
-        <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-          {#if gift.link}
-            <a
-              href={gift.link}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex min-h-11 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.05] px-5 text-sm font-semibold text-graphite dark:text-dark-text hover:bg-white dark:hover:bg-white/[0.08] transition-all duration-200"
-            >
-              {$t('modals.view.openGiftPage')}
-            </a>
-          {/if}
-
-          {#if !isOwner && gift.status === 'available'}
-            <button
-              on:click={() => dispatch('reserve')}
-              class="inline-flex min-h-11 items-center justify-center rounded-full px-6 text-sm font-semibold text-white bg-[#18181b] dark:bg-white dark:text-graphite hover:bg-[#27272a] dark:hover:bg-white/90 shadow-editorial transition-all duration-200 hover:shadow-editorial-lg hover:-translate-y-0.5 active:translate-y-0"
-            >
-              🎁 {$t('actions.reserve')}
-            </button>
-          {:else if !isOwner && gift.status === 'reserved'}
-            <button
-              on:click={() => dispatch('purchased')}
-              class="inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold text-white bg-[#18181b] dark:bg-white dark:text-graphite hover:bg-[#27272a] dark:hover:bg-white/90 shadow-editorial transition-all duration-200 hover:shadow-editorial-lg hover:-translate-y-0.5 active:translate-y-0"
-            >
-              ✅ {$t('actions.markPurchased')}
-            </button>
-            <button
-              on:click={() => dispatch('unreserve')}
-              class="inline-flex min-h-11 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.05] px-5 text-sm font-semibold text-graphite dark:text-dark-text hover:bg-white dark:hover:bg-white/[0.08] transition-all duration-200"
-            >
-              {$t('modals.view.cancelReservation')}
-            </button>
-          {:else if !isOwner && gift.status === 'purchased'}
-            <button
-              on:click={() => dispatch('unreserve')}
-              class="inline-flex min-h-11 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.05] px-5 text-sm font-semibold text-graphite dark:text-dark-text hover:bg-white dark:hover:bg-white/[0.08] transition-all duration-200"
-            >
-              {$t('modals.view.cancelReservation')}
+    {#if !isOwner && gift.status !== 'gifted'}
+      <div
+        class="sticky bottom-0 z-20 flex flex-wrap gap-2 bg-ivory px-5 pb-5 pt-2 dark:bg-sheet-dark sm:px-7"
+      >
+        {#if gift.status === 'available'}
+          <button on:click={() => dispatch('reserve')} class={primary}>
+            {$t('actions.reserve')}
+          </button>
+        {:else}
+          {#if gift.status === 'reserved'}
+            <button on:click={() => dispatch('purchased')} class={primary}>
+              {$t('actions.markPurchased')}
             </button>
           {/if}
-        </div>
+          <button on:click={() => dispatch('unreserve')} class={secondary}>
+            {$t('modals.view.cancelReservation')}
+          </button>
+        {/if}
       </div>
-    </div>
+    {/if}
   </div>
 </div>

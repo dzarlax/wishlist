@@ -8,13 +8,14 @@
     "upstream": "Nije moguće preuzeti podatke sa stranice. Unesite ih ručno."
   },
   "app": {
-    "title": "🎁 Wishlist",
+    "title": "Wishlist",
     "addButton": "Dodaj",
     "filterPlaceholder": "Filtriraj poklone...",
     "noGifts": "Nema poklona",
     "noGiftsDescription": "Dodaj prvi poklon na svoju listu želja!",
     "loading": "Učitavanje...",
-    "error": "Greška pri učitavanju poklona"
+    "error": "Greška pri učitavanju poklona",
+    "noGiftsGuest": "Vlasnik još nije dodao poklone."
   },
   "filters": {
     "all": "Sve",
@@ -32,17 +33,16 @@
     "sortByName": "Po imenu",
     "sortByPrice": "Po ceni",
     "sortByDate": "Po datumu",
-    "more": "Još..."
+    "more": "Još...",
+    "title": "Filteri",
+    "status": "Status",
+    "reset": "Poništi filtere",
+    "nothingFound": "Ništa nije pronađeno"
   },
   "priorities": {
-    "hot": "🔥 Baš hoću",
-    "medium": "⭐ Bilo bi lepo",
-    "low": "💭 Samo sanjam"
-  },
-  "priorityMapping": {
-    "🔥 Очень хочу": "hot",
-    "⭐ Было бы здорово": "medium",
-    "💭 Просто мечта": "low"
+    "hot": "Baš hoću",
+    "medium": "Bilo bi lepo",
+    "low": "Samo sanjam"
   },
   "status": {
     "available": "Dostupno",
@@ -64,7 +64,9 @@
     "delete": "Obriši",
     "cancel": "Otkaži",
     "save": "Sačuvaj",
-    "confirm": "Potvrdi"
+    "confirm": "Potvrdi",
+    "close": "Zatvori",
+    "done": "Gotovo"
   },
   "modals": {
     "add": {
@@ -83,11 +85,12 @@
       "price": "Cena",
       "pricePlaceholder": "15000",
       "optional": "(opciono)",
-      "aiSection": "🤖 AI automatsko popunjavanje",
+      "aiSection": "Automatsko popunjavanje",
       "aiInputPlaceholder": "Nalepi link ili opiši poklon (npr.: Hoću PlayStation 5 za 500€ iz DNS-a)",
-      "aiFillButton": "Popuni pomoću AI",
+      "aiFillButton": "Popuni",
       "aiFillButtonLoading": "Analiziram...",
-      "aiError": "AI greška"
+      "aiError": "AI greška",
+      "currency": "Valuta"
     },
     "edit": {
       "title": "Uređivanje poklona"
@@ -158,7 +161,8 @@
   "giftCard": {
     "noPrice": "Cena nije navedena",
     "reservedBy": "Rezervisao: {name}",
-    "reservedAt": "Rezervisano: {date}"
+    "reservedAt": "Rezervisano: {date}",
+    "viewDetails": "Detalji: {name}"
   },
   "settings": {
     "title": "Podešavanja",
@@ -183,7 +187,13 @@
     "passwordMismatch": "Lozinke se ne poklapaju",
     "aiLanguage": "Jezik AI popunjavanja",
     "aiLanguageAuto": "Kao u interfejsu",
-    "aiLanguageHint": "Na ovom jeziku AI piše naziv i opis poklona."
+    "aiLanguageHint": "Na ovom jeziku AI piše naziv i opis poklona.",
+    "code": "Kod",
+    "moveUp": "Pomeri gore: {name}",
+    "moveDown": "Pomeri dole: {name}",
+    "codeAndNameRequired": "Unesite kod i naziv na ruskom",
+    "nameToTranslateRequired": "Popunite bar jedan naziv",
+    "translationsFilled": "Prevodi su popunjeni"
   },
   "auth": {
     "login": "Prijavi se",
@@ -263,14 +273,14 @@
     "darkTheme": "Tamna tema"
   },
   "categories": {
-    "electronics": "🔧 Elektronika i gadgeti",
-    "home": "🏠 Pametan dom",
-    "accessories": "🔋 Dodaci",
-    "education": "📚 Obrazovanje",
-    "games": "🎮 Igre",
-    "clothing": "👔 Odeća",
-    "sports": "🏃 Sport",
-    "creativity": "🎨 Kreativnost"
+    "electronics": "Elektronika i gadgeti",
+    "home": "Pametan dom",
+    "accessories": "Dodaci",
+    "education": "Obrazovanje",
+    "games": "Igre",
+    "clothing": "Odeća",
+    "sports": "Sport",
+    "creativity": "Kreativnost"
   },
   "users": {
     "kicker": "Liste želja na jednom mestu",
@@ -339,7 +349,7 @@
       "mockup": {
         "label": "Primer liste želja",
         "title": "Lista za proslavu",
-        "subtitle": "3 želje · link za goste",
+        "subtitle": "3 želje",
         "shareLabel": "Link za goste",
         "available": "Dostupno",
         "reserved": "Rezervisano",
@@ -402,7 +412,7 @@
         "guestBody": "Otvorite link od vlasnika liste i rezervišite poklon bez kreiranja naloga."
       },
       "footer": {
-        "tagline": "Privatan servis za liste želja · {year}",
+        "tagline": "Privatan servis za liste želja, {year}",
         "ownerAccess": "Vlasnici se prijavljuju korisničkim imenom i lozinkom.",
         "guestAccess": "Gosti otvaraju listu želja direktnim linkom."
       }
@@ -455,17 +465,11 @@
         "label": "AI pomaže kada je uključen",
         "text": "Vlasnik sa AI pristupom može da nalepi link ili kratak opis, a aplikacija popunjava detalje poklona."
       }
-    }
-  },
-  "categoryMapping": {
-    "🔧 Электроника и гаджеты": "electronics",
-    "🏠 Умный дом": "home",
-    "🔋 Аксессуары": "accessories",
-    "📚 Обучение и развитие": "education",
-    "🎮 Игры и развлечения": "games",
-    "👔 Одежда и стиль": "clothing",
-    "🏃 Спорт и здоровье": "sports",
-    "🎨 Творчество": "creativity"
+    },
+    "myWishlist": "Moja lista želja",
+    "onlyYou": "Za sada ste ovde samo vi. Ostali će se pojaviti kada prihvate pozivnicu.",
+    "notFound": "Lista želja nije pronađena",
+    "notFoundDescription": "Proverite link ili zamolite vlasnika da ga ponovo pošalje."
   },
   "serverErrors": {
     "RATE_LIMITED": "Previše pokušaja. Pokušajte kasnije.",

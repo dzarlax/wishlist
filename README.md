@@ -21,6 +21,7 @@ Minimalist design, dark/light theme support, multi-language interface (Russian, 
 - 🔔 **Toast notifications** for user feedback
 - 🌍 **Multi-language support**: Russian, English, Serbian
 - 🔐 **JWT authentication** with local password login and optional Authentik or generic OIDC SSO
+- 👥 **Member directory**: after login, the home page links to everyone's wishlist; guests see no list there
 - ✉️ **Invite-link registration** for adding new wishlist owners
 - 🛡️ **Admin approval controls** for invite creation, admin grants, and AI access
 

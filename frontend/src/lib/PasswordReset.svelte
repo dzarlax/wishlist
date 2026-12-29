@@ -7,7 +7,7 @@
 
   const dispatch = createEventDispatcher<{ close: void }>();
   const backButtonClass =
-    'font-medium text-indigo-700 underline decoration-indigo-700/60 underline-offset-2 hover:text-indigo-900 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:text-indigo-300 dark:decoration-indigo-300/60 dark:hover:text-indigo-200';
+    'font-medium text-accent-700 underline decoration-accent-700/60 underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 dark:text-accent-300 dark:decoration-accent-300/60 dark:hover:text-accent-200';
   let password = '';
   let confirmation = '';
   let saving = false;
@@ -98,7 +98,7 @@
         <button
           type="submit"
           disabled={saving}
-          class="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white disabled:opacity-50"
+          class="rounded-lg bg-accent-600 px-4 py-2 font-medium text-white disabled:opacity-50"
         >
           {saving ? $t('app.loading') : $t('passwordReset.save')}
         </button>
