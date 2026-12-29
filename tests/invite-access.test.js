@@ -35,7 +35,8 @@ async function runMigration(db, version) {
     11: '0011-add-token-version.js',
     12: '0012-add-ai-language.js',
     13: '0013-add-gift-reserver.js',
-    14: '0014-add-gift-deleted-at.js'
+    14: '0014-add-gift-deleted-at.js',
+    15: '0015-add-gift-images.js'
   }[version];
   const migration = require(`../server/migrations/${file}`);
   await migration.up(db);

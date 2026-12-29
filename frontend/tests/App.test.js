@@ -233,6 +233,29 @@ describe('App', () => {
     });
   });
 
+  it("shows the app's copy of a gift picture and falls back to the shop's address", async () => {
+    window.location.hash = '#/alexey';
+    const gift = { status: 'available', created_at: '2026-01-01' };
+    mockApi({
+      gifts: [
+        {
+          ...gift,
+          id: 1,
+          name: 'Lamp',
+          image_url: 'https://shop.example/lamp.jpg',
+          image_copy_url: '/api/images/abc',
+        },
+        { ...gift, id: 2, name: 'Desk', image_url: 'https://shop.example/desk.jpg' },
+      ],
+    });
+    const { container, findByText } = render(App);
+    await findByText('Lamp');
+    const sources = [...container.querySelectorAll('article img')].map((i) =>
+      i.getAttribute('src')
+    );
+    expect(sources.sort()).toEqual(['/api/images/abc', 'https://shop.example/desk.jpg']);
+  });
+
   it('forgets the list of members after logout', async () => {
     auth.setSession('test-token', users[0]);
     const fetchApi = global.fetch;

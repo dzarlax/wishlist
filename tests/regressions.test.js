@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const jwt = require('jsonwebtoken');
+const sharp = require('sharp');
 const { resolveJwtSecret } = require('../server/config/env');
 const { createOidcAuth } = require('../server/auth/oidc');
 
@@ -224,6 +225,51 @@ for (const dialect of ['sqlite', 'postgres']) {
     await act('gifted', owner);
     assert.equal((await mine(member))[0].status, 'gifted');
     assert.equal((await act('unreserve', member)).data.code, 'GIFT_ARCHIVED');
+  });
+
+  test(`[${dialect}] gift pictures are copied and served by the app`, options, async t => {
+    const app = await createApp(t, dialect, {
+      IMAGE_COPIES: 'true',
+      NODE_OPTIONS: `--require "${path.join(__dirname, 'fixtures/image-stub.cjs')}"`
+    });
+    const token = await app.login('owner', 'owner-password');
+    const list = async () => (await app.request('GET', '/api/users/owner/gifts')).data;
+    const waitForCopy = async id => {
+      for (let i = 0; i < 100; i++) {
+        const gift = (await list()).find(item => item.id === id);
+        if (gift.image_copy_url) return gift;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      throw new Error('No copy was made');
+    };
+    const source = 'https://shop.example/lamp.jpg';
+    const broken = await app.gift(token, { name: 'Broken', image_url: 'https://shop.example/missing.jpg' });
+    const { id } = await app.gift(token, { name: 'Lamp', image_url: source });
+    const gift = await waitForCopy(id);
+    assert.equal(gift.image_url, source); // the owner still edits the original address
+    assert.equal('image_hash' in gift, false);
+
+    const picture = await fetch(app.base + gift.image_copy_url);
+    assert.equal(picture.headers.get('content-type'), 'image/webp');
+    assert.match(picture.headers.get('cache-control'), /immutable/);
+    const { width, height, format } = await sharp(Buffer.from(await picture.arrayBuffer())).metadata();
+    assert.deepEqual([width, height, format], [1000, 500, 'webp']);
+
+    // Pictures are handled in order, so the broken one has already failed.
+    assert.equal((await list()).find(item => item.id === broken.id).image_copy_url, null);
+    const [owner] = (await app.request('GET', '/api/users', { token })).data;
+    assert.ok(owner.preview_images.includes(gift.image_copy_url));
+    for (const hash of ['0'.repeat(64), 'x', '..%2f']) {
+      assert.equal((await app.request('GET', `/api/images/${hash}`)).status, 404);
+    }
+
+    await app.restart(); // removes copies that no gift uses, keeps the others
+    assert.equal((await waitForCopy(id)).image_copy_url, gift.image_copy_url);
+    await app.request('PUT', `/api/users/owner/gifts/${id}`, { body: { image_url: null }, token });
+    await app.restart();
+    let status = 200;
+    for (let i = 0; i < 100 && status !== 404; i++) status = (await app.request('GET', gift.image_copy_url)).status;
+    assert.equal(status, 404);
   });
 
   test(`[${dialect}] a deleted gift stays only with the member who reserved it`, options, async t => {

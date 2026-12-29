@@ -330,6 +330,9 @@ Get all wishlist owners: `id`, `slug`, `name`, `avatar_emoji`, `available_count`
 ### GET /api/users/:slug
 Get one wishlist owner by address, with `id`, `slug`, `name`, `avatar_emoji`. Public: guests open wishlists by link.
 
+### GET /api/images/:hash
+The app's own copy of a gift picture (WebP, at most 1000 px). Gifts have its address in `image_copy_url`, or `null` while there is no copy; `image_url` stays the original address. Pictures are copied in the background when a gift is saved, and missing ones at startup and every 12 hours, up to 5 attempts. Copies are stored in the database. `IMAGE_COPIES=false` turns copying off.
+
 ### GET /api/users/:slug/gifts
 Get all gifts for a wishlist owner (sorted by priority).
 

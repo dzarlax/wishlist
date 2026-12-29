@@ -19,11 +19,13 @@
   const menuItem =
     'flex w-full items-center gap-3 px-4 py-2.5 text-left text-graphite transition-colors hover:bg-black/[0.04] dark:text-dark-text dark:hover:bg-white/[0.06]';
 
-  let imageError = false;
+  let brokenImage = '';
 
   $: priority = gift.priority_code || 'medium';
   $: price = $formatPrice(gift);
-  $: hasImage = Boolean(gift.image_url && !imageError);
+  // The app's own copy; the shop's address until there is one.
+  $: image = gift.image_copy_url || gift.image_url;
+  $: hasImage = Boolean(image && image !== brokenImage);
   $: isAvailable = gift.status === 'available';
   // Reserved and purchased look the same to others; the gift dialog tells them apart.
   $: statusText = isAvailable
@@ -67,10 +69,10 @@
           : 'sm:h-40'} {isAvailable ? '' : 'opacity-60 grayscale'}"
       >
         <img
-          src={gift.image_url}
+          src={image}
           alt=""
           loading="lazy"
-          on:error={() => (imageError = true)}
+          on:error={() => (brokenImage = image)}
           class="h-full w-full object-cover sm:object-contain"
         />
       </span>

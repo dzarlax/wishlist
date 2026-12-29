@@ -1,5 +1,7 @@
 // Gift Model - All database operations are async, using the DB adapter
 
+const copyUrl = hash => (hash ? `/api/images/${hash}` : null);
+
 class GiftModel {
   constructor(db) {
     this.db = db;
@@ -17,6 +19,8 @@ class GiftModel {
     delete sanitized.reserved_by;
     delete sanitized.reserved_by_user_id;
     delete sanitized.deleted_at;
+    delete sanitized.image_hash;
+    sanitized.image_copy_url = copyUrl(gift.image_hash);
     if (viewerId !== null && gift.reserved_by_user_id === viewerId) sanitized.reserved_by_me = true;
     sanitized.reserved = Boolean(sanitized.reserved);
     // Build display price: prefer structured fields, fall back to legacy text
@@ -36,10 +40,11 @@ class GiftModel {
    */
   async findAll(userId = null) {
     const sql = `
-      SELECT g.*, COALESCE(g.price_amount * cr.rate_to_rsd, NULL) as price_rsd
+      SELECT g.*, i.hash AS image_hash, COALESCE(g.price_amount * cr.rate_to_rsd, NULL) as price_rsd
       FROM gifts g
       LEFT JOIN priorities p ON g.priority_code = p.code
       LEFT JOIN currency_rates cr ON g.price_currency = cr.currency
+      LEFT JOIN gift_images i ON i.url = g.image_url AND i.data IS NOT NULL
       WHERE g.deleted_at IS NULL ${userId !== null ? 'AND g.user_id = ?' : ''}
       ORDER BY COALESCE(p.sort_order, 99), g.created_at DESC
     `;
@@ -55,24 +60,30 @@ class GiftModel {
    */
   async summarizeByUser(previewSize = 6) {
     const gifts = await this.db.getAll(`
-      SELECT g.user_id, g.image_url
+      SELECT g.user_id, g.image_url, i.hash AS image_hash
       FROM gifts g
+      LEFT JOIN gift_images i ON i.url = g.image_url AND i.data IS NOT NULL
       LEFT JOIN priorities p ON g.priority_code = p.code
       WHERE g.status = 'available' AND g.deleted_at IS NULL
       ORDER BY COALESCE(p.sort_order, 99), g.created_at DESC, g.id DESC
     `);
     const summaries = new Map();
-    for (const { user_id, image_url } of gifts) {
+    for (const { user_id, image_url, image_hash } of gifts) {
       const summary = summaries.get(user_id) || { available_count: 0, preview_images: [] };
       summary.available_count += 1;
-      if (image_url && summary.preview_images.length < previewSize) summary.preview_images.push(image_url);
+      if (image_url && summary.preview_images.length < previewSize) summary.preview_images.push(copyUrl(image_hash) || image_url);
       summaries.set(user_id, summary);
     }
     return summaries;
   }
 
   async findById(id) {
-    return this.db.getOne('SELECT * FROM gifts WHERE id = ? AND deleted_at IS NULL', [id]);
+    return this.db.getOne(
+      `SELECT g.*, i.hash AS image_hash FROM gifts g
+       LEFT JOIN gift_images i ON i.url = g.image_url AND i.data IS NOT NULL
+       WHERE g.id = ? AND g.deleted_at IS NULL`,
+      [id]
+    );
   }
 
   async create(data) {
@@ -155,8 +166,9 @@ class GiftModel {
   /** Gifts that a member reserved, with the owners of the wishlists. `deleted`: the owner has deleted it. */
   async findReservedBy(memberId) {
     const rows = await this.db.getAll(
-      `SELECT g.*, u.slug AS owner_slug, u.name AS owner_name, u.avatar_emoji AS owner_emoji
+      `SELECT g.*, i.hash AS image_hash, u.slug AS owner_slug, u.name AS owner_name, u.avatar_emoji AS owner_emoji
        FROM gifts g JOIN users u ON u.id = g.user_id
+       LEFT JOIN gift_images i ON i.url = g.image_url AND i.data IS NOT NULL
        WHERE g.reserved_by_user_id = ?
        ORDER BY g.reserved_at DESC, g.id DESC`,
       [memberId]

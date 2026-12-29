@@ -35,6 +35,7 @@ const ORIGIN_ADDRESSES = parseOriginAddresses(listFromEnv(process.env.SSRF_ORIGI
 const IPV6_GLOBAL = ipaddr.parseCIDR('2000::/3');
 const IPV6_SPECIAL = ['2001::/23', '2002::/16', '3fff::/20'].map(cidr => ipaddr.parseCIDR(cidr));
 const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const MESSAGES = {
   METADATA_INVALID_URL: 'Enter a valid public HTTP or HTTPS URL.',
@@ -112,7 +113,7 @@ function createPinnedAgent(url, hostname, addresses) {
   return url.protocol === 'https:' ? new https.Agent(options) : new http.Agent(options);
 }
 
-async function readHtml(response, signal, maxBytes) {
+async function readBody(response, signal, maxBytes) {
   const chunks = [];
   let bytes = 0;
   if (!response.body) throw new MetadataError('METADATA_UPSTREAM_ERROR', 502);
@@ -125,10 +126,11 @@ async function readHtml(response, signal, maxBytes) {
     if (bytes > maxBytes) throw new MetadataError('METADATA_TOO_LARGE', 502);
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks, bytes).toString('utf8');
+  return Buffer.concat(chunks, bytes);
 }
 
-async function fetchPublicHtml(input, {
+/** GET a public URL without reaching internal addresses, also after redirects. */
+async function fetchPublic(input, { accept, acceptsType }, {
   resolver = dns.lookup,
   transport = async (...args) => (await import('node-fetch')).default(...args),
   timeoutMs = 10000,
@@ -155,7 +157,7 @@ async function fetchPublicHtml(input, {
           method: 'GET', redirect: 'manual', agent, signal, size: maxBytes,
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            Accept: 'text/html, application/xhtml+xml'
+            Accept: accept
           }
         }), signal);
         if ([301, 302, 303, 307, 308].includes(response.status)) {
@@ -168,10 +170,10 @@ async function fetchPublicHtml(input, {
           continue;
         }
         const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-        if (!response.ok || !['text/html', 'application/xhtml+xml'].includes(contentType)) {
+        if (!response.ok || !acceptsType(contentType)) {
           throw new MetadataError('METADATA_UPSTREAM_ERROR', 502);
         }
-        return { html: await readHtml(response, signal, maxBytes), finalUrl: url.href };
+        return { data: await readBody(response, signal, maxBytes), finalUrl: url.href };
       } finally {
         response?.body?.destroy();
         agent.destroy();
@@ -187,4 +189,20 @@ async function fetchPublicHtml(input, {
   }
 }
 
-module.exports = { MetadataError, fetchPublicHtml, validateUrl, isPublicAddress, createPinnedAgent };
+async function fetchPublicHtml(input, options) {
+  const { data, finalUrl } = await fetchPublic(input, {
+    accept: 'text/html, application/xhtml+xml',
+    acceptsType: type => ['text/html', 'application/xhtml+xml'].includes(type)
+  }, options);
+  return { html: data.toString('utf8'), finalUrl };
+}
+
+/** Download a picture. The type header is only a first check: the caller must decode the data. */
+function fetchPublicImage(input, options) {
+  return fetchPublic(input, {
+    accept: 'image/webp, image/png, image/jpeg, image/*;q=0.5',
+    acceptsType: type => (type.startsWith('image/') && !type.includes('svg')) || type === 'application/octet-stream'
+  }, { timeoutMs: 20000, maxBytes: MAX_IMAGE_BYTES, ...options });
+}
+
+module.exports = { MetadataError, fetchPublicHtml, fetchPublicImage, validateUrl, isPublicAddress, createPinnedAgent };

@@ -75,7 +75,7 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 - Automatic priority detection from sentiment phrases
 - Image extraction from product URLs via meta tags
 
-**Database Schema:** tables `users`, `gifts` (`user_id`), `invites`, `categories`, `priorities`, `currency_rates`. See `server/migrations/`.
+**Database Schema:** tables `users`, `gifts` (`user_id`), `gift_images`, `invites`, `categories`, `priorities`, `currency_rates`. See `server/migrations/`.
 
 Priority codes: `hot` (🔥 Очень хочу) > `medium` (⭐ Было бы здорово) > `low` (💭 Просто мечта)
 
@@ -113,9 +113,9 @@ Modals use Svelte event dispatchers for parent communication.
 - `auth/oidc.js` - generic OIDC flow
 - `db/` - database selection and adapters
 - `middleware/` - `auth.js` (JWT), `access.js` (admin/AI), `validation.js`, `rateLimiter.js`
-- `models/` - `Gift.js`, `User.js`, `Invite.js`
+- `models/` - `Gift.js`, `GiftImage.js`, `User.js`, `Invite.js`
 - `migrations/` - numbered migrations and `migrationManager.js`
-- `utils/` - `errors.js`, `password.js`, `client-ip.js`, `metadata.js`, `publicFetch.js` (SSRF-safe fetch), `translate.js`
+- `utils/` - `errors.js`, `password.js`, `client-ip.js`, `metadata.js`, `publicFetch.js` (SSRF-safe fetch), `imageCopies.js` (background copies of gift pictures, stored as WebP in `gift_images`), `translate.js`
 
 **API Endpoints:** listed in README.md; gift routes are under `/api/users/:slug/gifts`.
 
@@ -283,6 +283,7 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - Multi-language support: Use `$t()` for all UI text
 - No emoji as decoration: use `components/Icon.svelte`. Emoji are user content only (avatars, category settings)
 - One action color, `accent-*` in `app.css`. No gradients, card borders or shadows; only floating layers use `shadow-raised`
+- Show `gift.image_copy_url || gift.image_url`: the app's copy, or the shop's address until there is one. Forms edit `image_url`
 - Wrap gift pictures in `.gift-picture`: it replaces their white background in the dark theme
 - Unavailable gifts are muted and have a "Taken" badge, the same for reserved and purchased; `ViewGiftModal` shows the exact status
 - Phones (below `sm`): gifts are rows of one list and their actions are in `ViewGiftModal`; dialogs (`.modal-backdrop`, `transition:sheet`), menus and filters (`.bottom-sheet`) slide from the bottom; touch targets are at least 44px. From `sm` up: a grid of cards
@@ -315,6 +316,7 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - `DATABASE_URL` - PostgreSQL; without it SQLite at `WISHLIST_DB_PATH`
 - `APP_URL` - Public address (invite links, SSO callback, CORS)
 - `TRUSTED_PROXIES`, `SSRF_*`, `OIDC_*` - See README.md
+- `IMAGE_COPIES` - `false` stops copying gift pictures (default: on; off in tests)
 - `GEMINI_MODEL` - Gemini model to use (default: `gemini-2.5-flash`)
 - `ALLOWED_ORIGINS` - Comma-separated list of allowed CORS origins
 - `NODE_ENV` - Environment mode (`development` or `production`)

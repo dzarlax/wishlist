@@ -23,6 +23,7 @@ const {
 } = require('./server/middleware/validation');
 const { generateToken, extractAuth, loadCurrentUser, requireAuth, requireOwner } = require('./server/middleware/auth');
 const GiftModel = require('./server/models/Gift');
+const GiftImageModel = require('./server/models/GiftImage');
 const UserModel = require('./server/models/User');
 const InviteModel = require('./server/models/Invite');
 const CategoryModel = require('./server/models/Category');
@@ -35,6 +36,7 @@ const { jsonBody, jsonBodyErrorHandler } = require('./server/middleware/jsonBody
 const { translateText, languageNames } = require('./server/utils/translate');
 const { createOidcAuth } = require('./server/auth/oidc');
 const { safeRequestUrl } = require('./server/utils/request-logging');
+const { createImageCopies } = require('./server/utils/imageCopies');
 const { withAsyncErrors, databaseClientError } = require('./server/utils/errors');
 const { isValidNewPassword, PASSWORD_LENGTH_ERROR } = require('./server/utils/password');
 
@@ -49,7 +51,8 @@ const staticDir = ['public', 'frontend/dist']
   .find(dir => fs.existsSync(path.join(dir, 'index.html'))) || path.join(__dirname, 'public');
 
 let db;
-let Gift, User, Invite, Category, Priority;
+let Gift, GiftImage, User, Invite, Category, Priority;
+let imageCopies;
 let oidcAuth = null;
 const startTime = Date.now();
 
@@ -64,6 +67,8 @@ async function initDB() {
 
   // Initialize models
   Gift = new GiftModel(db);
+  GiftImage = new GiftImageModel(db);
+  imageCopies = createImageCopies(GiftImage);
   User = new UserModel(db);
   Invite = new InviteModel(db);
   Category = new CategoryModel(db);
@@ -720,6 +725,7 @@ app.get('/api/users/:slug/gifts/:id', resolveUser, validateGiftId, async (req, r
 
 app.post('/api/users/:slug/gifts', resolveUser, requireOwner, validateGiftCreate, async (req, res) => {
   const gift = await Gift.create({ ...req.body, user_id: req.wishlistUser.id });
+  if (config.imageCopies) imageCopies.add(gift.image_url);
   res.json(Gift.sanitizeGift(gift));
 });
 
@@ -730,6 +736,7 @@ app.put('/api/users/:slug/gifts/:id', resolveUser, requireOwner, validateGiftUpd
     return res.status(404).json({ error: 'Not found' });
   }
   const updated = await Gift.update(id, req.body);
+  if (config.imageCopies && req.body.image_url) imageCopies.add(updated?.image_url);
   res.json(Gift.sanitizeGift(updated));
 });
 
@@ -820,6 +827,16 @@ app.post('/api/users/:slug/gifts/:id/gifted', resolveUser, requireOwner, validat
 
   const updated = await Gift.markGifted(id);
   res.json(Gift.sanitizeGift(updated));
+});
+
+// The address contains the hash of the source URL, so a copy never changes.
+app.get('/api/images/:hash', async (req, res) => {
+  const data = /^[0-9a-f]{64}$/.test(req.params.hash) && await GiftImage.findData(req.params.hash);
+  if (!data) return res.status(404).json({ error: 'Not found' });
+  res.set({
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff'
+  }).type('image/webp').send(data);
 });
 
 // ==================== METADATA & AI ====================
@@ -976,6 +993,7 @@ async function startServer() {
   const onListening = () => {
     const address = server.address();
     console.log(`🎁 Wishlist app running on http://localhost:${address.port}`);
+    if (config.imageCopies) imageCopies.start();
   };
   const testHost = process.env.NODE_ENV === 'test' && process.env.WISHLIST_TEST_HOST;
   const server = testHost ? app.listen(PORT, testHost, onListening) : app.listen(PORT, onListening);

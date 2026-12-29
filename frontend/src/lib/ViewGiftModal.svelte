@@ -16,6 +16,7 @@
   const dispatch = createEventDispatcher();
 
   let brokenImage = '';
+  $: image = gift.image_copy_url || gift.image_url;
 
   $: displayPrice = $formatPrice(gift);
   $: isDeleted = gift.deleted && gift.status !== 'gifted';
@@ -107,12 +108,12 @@
     </div>
 
     <div class="space-y-5 px-5 pb-5 sm:px-7 sm:pb-7">
-      {#if gift.image_url && gift.image_url !== brokenImage}
+      {#if image && image !== brokenImage}
         <div class="gift-picture overflow-hidden rounded-xl">
           <img
-            src={gift.image_url}
+            src={image}
             alt={gift.name}
-            on:error={() => (brokenImage = gift.image_url)}
+            on:error={() => (brokenImage = image)}
             class="max-h-72 w-full object-contain sm:max-h-80"
           />
         </div>
