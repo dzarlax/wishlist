@@ -757,14 +757,14 @@
       {#if isOwner}
         <button
           on:click={copyWishlistLink}
-          class="hidden h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-graphite transition-colors hover:bg-black/[0.05] dark:text-dark-text dark:hover:bg-white/[0.10] sm:flex"
+          class="hidden h-11 items-center gap-2 rounded-full px-4 text-sm font-medium text-graphite transition-colors hover:bg-black/[0.05] dark:text-dark-text dark:hover:bg-white/[0.10] xl:flex"
         >
           <Icon name="link" size={18} />
           {$t('users.copyWishlistLink')}
         </button>
         <button
           on:click={openAddModal}
-          class="flex h-11 w-11 items-center justify-center gap-2 rounded-full text-sm font-semibold text-accent-600 transition-colors active:bg-black/[0.08] dark:text-accent-300 sm:h-10 sm:w-auto sm:bg-accent-600 sm:pl-3 sm:pr-5 sm:text-white sm:hover:bg-accent-500 dark:sm:bg-accent-500 dark:sm:text-white dark:sm:hover:bg-accent-400"
+          class="cover-main flex h-11 w-11 items-center justify-center gap-2 rounded-full text-sm font-semibold text-accent-600 transition-colors active:bg-black/[0.08] dark:text-accent-300 sm:w-auto sm:bg-accent-600 sm:pl-3 sm:pr-5 sm:text-white sm:hover:bg-accent-500 dark:sm:bg-accent-500 dark:sm:text-white dark:sm:hover:bg-accent-400"
         >
           <Icon name="plus" size={24} />
           <span class="sr-only sm:not-sr-only">{$t('app.addButton')}</span>
@@ -772,7 +772,7 @@
       {:else if !authLoading && !isAuthenticated && currentUser}
         <button
           on:click={handleLogin}
-          class="h-11 rounded-full px-3 font-medium text-accent-600 transition-colors hover:bg-black/[0.05] active:bg-black/[0.08] dark:text-accent-300 dark:hover:bg-white/[0.08]"
+          class="cover-main h-11 rounded-full px-3 font-medium text-accent-600 sm:px-5 transition-colors hover:bg-black/[0.05] active:bg-black/[0.08] dark:text-accent-300 dark:hover:bg-white/[0.08]"
         >
           {$t('auth.login')}
         </button>

@@ -598,8 +598,8 @@ describe('App', () => {
     await fireEvent.click(getAllByRole('button', { name: /^how to join$/i })[0]);
 
     await waitFor(() => {
-      expect(container.textContent).toContain('How to get an invite');
-      expect(container.textContent).toContain('I want my own wishlist');
+      expect(container.textContent).toContain('How to get your own wishlist');
+      expect(container.textContent).toContain('Ask a friend for a link');
       expect(container.querySelector('#auth-password')).toBeFalsy();
     });
   });
