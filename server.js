@@ -616,8 +616,9 @@ app.post('/api/auth/change-password', requireAuth, passwordChangeLimiter, async 
 
 // Members only: guests open a single wishlist by its link and must not see the others.
 app.get('/api/users', requireAuth, async (req, res) => {
-  const users = (await User.findAll()).map(u => User.publicUser(u));
-  res.json(users);
+  const [users, summaries] = await Promise.all([User.findAll(), Gift.summarizeByUser()]);
+  const empty = { available_count: 0, preview_images: [] };
+  res.json(users.map(u => ({ ...User.publicUser(u), ...(summaries.get(u.id) || empty) })));
 });
 
 app.get('/api/users/:slug', resolveUser, (req, res) => {

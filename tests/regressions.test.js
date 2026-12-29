@@ -138,9 +138,10 @@ for (const dialect of ['sqlite', 'postgres']) {
     assert.equal((await app.request('GET', '/api/users/nobody')).status, 404);
     const list = (await app.request('GET', '/api/users', { token })).data;
     assert.equal(list.length, 2);
-    for (const user of [...list, (await app.request('GET', '/api/users/owner')).data]) {
-      assert.deepEqual(Object.keys(user).sort(), expected);
+    for (const user of list) {
+      assert.deepEqual(Object.keys(user).sort(), [...expected, 'available_count', 'preview_images'].sort());
     }
+    assert.deepEqual(Object.keys((await app.request('GET', '/api/users/owner')).data).sort(), expected);
     assert.equal((await app.request('GET', '/api/auth/me', { token })).data.email, 'owner@example.test');
 
     const { id } = await app.gift(token);
@@ -151,6 +152,28 @@ for (const dialect of ['sqlite', 'postgres']) {
       assert.equal('reserved_by' in gift, false);
       assert.equal('secret_code' in gift, false);
     }
+  });
+
+  test(`[${dialect}] the member list counts available gifts and shows the most wanted first`, options, async t => {
+    const app = await createApp(t, dialect);
+    const token = await app.login('owner', 'owner-password');
+    const add = async (name, priority_code, image_url) =>
+      (await app.request('POST', '/api/users/owner/gifts', { body: { name, priority_code, image_url }, token })).data;
+    const image = name => `https://images.example/${name}.jpg`;
+    for (const name of ['a', 'b', 'c']) await add(name, 'low', image(name));
+    await add('hot', 'hot', image('hot'));
+    await add('no picture', 'hot');
+    const taken = await add('taken', 'hot', image('taken'));
+    await app.request('POST', `/api/users/owner/gifts/${taken.id}/reserve`, { body: { secret_code: 'code' } });
+
+    const list = (await app.request('GET', '/api/users', { token })).data;
+    const owner = list.find(user => user.slug === 'owner');
+    assert.equal(owner.available_count, 5);
+    assert.equal(owner.preview_images.length, 4);
+    assert.equal(owner.preview_images[0], image('hot'));
+    assert.equal(owner.preview_images.includes(image('taken')), false);
+    const other = list.find(user => user.slug !== 'owner');
+    assert.deepEqual([other.available_count, other.preview_images], [0, []]);
   });
 
   test(`[${dialect}] only one of several simultaneous reservations wins`, options, async t => {

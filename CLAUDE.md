@@ -97,7 +97,7 @@ Status transitions: `available` → `reserved` → `purchased` → `gifted` (arc
 ### Frontend Structure
 
 `frontend/src/App.svelte` holds the page state. In `frontend/src/lib/`:
-- `*Modal.svelte`, `GiftCard`, `HomePage` (guests), `MembersPage` (logged-in home: links to all wishlists), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
+- `*Modal.svelte`, `GiftCard`, `HomePage` (guests), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
 - `components/` - toasts, `Icon.svelte`
 - `stores/` - `auth.js` (token and current user), `theme.js`, `locale.js`, `toasts.js`
 - `locales/` - ru, en, sr; keep the same keys in all three
@@ -282,6 +282,7 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - Multi-language support: Use `$t()` for all UI text
 - No emoji as decoration: use `components/Icon.svelte`. Emoji are user content only (avatars, category settings)
 - One action color, `accent-*` in `app.css`. No gradients, card borders or shadows; only floating layers use `shadow-raised`
+- Wrap gift pictures in `.gift-picture`: it replaces their white background in the dark theme
 - Unavailable gifts are muted and have a "Taken" badge, the same for reserved and purchased; `ViewGiftModal` shows the exact status
 - Phones (below `sm`): gifts are rows of one list and their actions are in `ViewGiftModal`; dialogs (`.modal-backdrop`, `transition:sheet`), menus and filters (`.bottom-sheet`) slide from the bottom; touch targets are at least 44px. From `sm` up: a grid of cards
 - **Toast Notifications**: Use `toasts.success()`, `toasts.error()`, `toasts.info()` for user feedback

@@ -40,6 +40,30 @@ class GiftModel {
     return this.db.getAll(sql, params);
   }
 
+  /**
+   * What the list of members shows about each wishlist: how many gifts are
+   * available and pictures of the most wanted ones
+   * (more than fit on the page, because pictures from shops often stop loading).
+   * @returns {Promise<Map<number, { available_count: number, preview_images: string[] }>>}
+   */
+  async summarizeByUser(previewSize = 6) {
+    const gifts = await this.db.getAll(`
+      SELECT g.user_id, g.image_url
+      FROM gifts g
+      LEFT JOIN priorities p ON g.priority_code = p.code
+      WHERE g.status = 'available'
+      ORDER BY COALESCE(p.sort_order, 99), g.created_at DESC, g.id DESC
+    `);
+    const summaries = new Map();
+    for (const { user_id, image_url } of gifts) {
+      const summary = summaries.get(user_id) || { available_count: 0, preview_images: [] };
+      summary.available_count += 1;
+      if (image_url && summary.preview_images.length < previewSize) summary.preview_images.push(image_url);
+      summaries.set(user_id, summary);
+    }
+    return summaries;
+  }
+
   async findById(id) {
     return this.db.getOne('SELECT * FROM gifts WHERE id = ?', [id]);
   }

@@ -469,7 +469,9 @@
     "myWishlist": "My wishlist",
     "onlyYou": "It is just you for now. Others will appear here once they accept an invite.",
     "notFound": "Wishlist not found",
-    "notFoundDescription": "Check the link or ask the owner to send it again."
+    "notFoundDescription": "Check the link or ask the owner to send it again.",
+    "availableGifts": "Available gifts: {count}",
+    "noAvailableGifts": "No available gifts"
   },
   "serverErrors": {
     "RATE_LIMITED": "Too many attempts. Please try again later.",

@@ -147,6 +147,22 @@ body {
   }
 }
 
+/* Backdrop of gift pictures. Shop photos usually have a white background baked in:
+   in the dark theme it is multiplied into a grey one. Do not lighten the picture:
+   white products would disappear. */
+.gift-picture {
+  isolation: isolate;
+  background: #fff;
+}
+
+.dark .gift-picture {
+  background: #8e8e93;
+}
+
+.dark .gift-picture > img {
+  mix-blend-mode: multiply;
+}
+
 @keyframes sheet-in {
   from {
     transform: translateY(100%);

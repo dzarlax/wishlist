@@ -108,6 +108,33 @@ describe('App', () => {
     expect(global.fetch.mock.calls.map(([url]) => String(url))).not.toContain('/api/users');
   });
 
+  it('shows gift pictures and the number of available gifts of other members', async () => {
+    auth.setSession('test-token', users[0]);
+    const picture = 'https://images.example/lamp.jpg';
+    mockApi({
+      userList: [
+        users[0],
+        {
+          id: 2,
+          slug: 'user-b',
+          name: 'User B',
+          available_count: 4,
+          preview_images: [picture],
+        },
+      ],
+    });
+    const fetchApi = global.fetch;
+    global.fetch = vi.fn((url, options) =>
+      String(url) === '/api/auth/me' ? jsonResponse(users[0]) : fetchApi(url, options)
+    );
+    const { container, findByText } = render(App);
+    await findByText('Available gifts: 4');
+    const image = container.querySelector(`a[href="#/user-b"] img[src="${picture}"]`);
+    await fireEvent.error(image);
+    expect(container.querySelector('a[href="#/user-b"] img')).toBeNull();
+    auth.logout();
+  });
+
   it('forgets the list of members after logout', async () => {
     auth.setSession('test-token', users[0]);
     const fetchApi = global.fetch;
