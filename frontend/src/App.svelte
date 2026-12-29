@@ -6,6 +6,7 @@
   import { locale } from './lib/stores/locale.js';
   import { auth } from './lib/stores/auth.js';
   import {
+    fetchUser,
     fetchUsers,
     fetchUserGifts,
     fetchCategories,
@@ -58,10 +59,11 @@
   let users = [];
   let currentUser = null;
   let notFoundSlug = null;
+  let resolvingSlug = getSlugFromHash() !== null; // do not flash the home page meanwhile
   let inviteToken = null;
   let passwordResetToken = null;
   const resetPasswordHash = '#/reset-password/';
-  let usersLoading = true;
+  let usersLoading = false;
 
   let gifts = [];
   let loading = true;
@@ -142,22 +144,33 @@
     users = users.map((item, index) => (index === existingIndex ? { ...item, ...user } : item));
   }
 
-  // The list may be older than the account, so look again before saying "not found".
+  // Guests have no list of members, and a member's list may be older than the account.
   async function resolveUnknownSlug(slug) {
+    resolvingSlug = true;
+    let user = null;
+    let failed = false;
     try {
-      users = await fetchUsers();
-    } catch {
-      toasts.error($t('serverErrors.NETWORK'));
-      return;
+      user = await fetchUser(slug);
+    } catch (error) {
+      failed = error.status !== 404;
+      if (failed) toasts.error(error.message);
     }
     if (getSlugFromHash() !== slug) return;
-    if (users.some((user) => user.slug === slug)) handleHashChange();
-    else notFoundSlug = slug;
+    resolvingSlug = false;
+    if (user) openWishlist(user);
+    else if (!failed) notFoundSlug = slug;
+  }
+
+  function openWishlist(user) {
+    currentUser = user;
+    loadGuestReservations(user.slug);
+    loadGifts();
   }
 
   function handleHashChange() {
     const hash = window.location.hash;
     notFoundSlug = null;
+    resolvingSlug = false;
     if (hash.startsWith(resetPasswordHash)) {
       inviteToken = null;
       showSettingsModal = false;
@@ -190,13 +203,8 @@
 
     const slug = getSlugFromHash();
     if (slug) {
-      const user = users.find((u) => u.slug === slug);
-      if (user) {
-        currentUser = user;
-        loadGuestReservations(user.slug);
-        loadGifts();
-        return;
-      }
+      const user = [...users, currentUser].find((u) => u?.slug === slug);
+      if (user) return openWishlist(user);
       resolveUnknownSlug(slug);
     }
     currentUser = null;
@@ -216,7 +224,6 @@
   onMount(async () => {
     if (window.location.hash.startsWith(resetPasswordHash)) handleHashChange();
     await auth.init();
-    await loadUsers();
     await loadReferenceData();
     handleHashChange();
     window.addEventListener('hashchange', handleHashChange);
@@ -228,10 +235,19 @@
     }
   });
 
+  // The list belongs to the session: load it after login, forget it after logout.
+  $: syncUsers(isAuthenticated);
+
+  function syncUsers(loggedIn) {
+    if (loggedIn) loadUsers();
+    else users = [];
+  }
+
   async function loadUsers() {
     usersLoading = true;
     try {
-      users = await fetchUsers();
+      const list = await fetchUsers();
+      if (isAuthenticated) users = list;
     } catch (error) {
       console.error('Error loading users:', error);
       users = [];
@@ -544,8 +560,7 @@
     await copyWishlistLink();
   }
 
-  async function onInviteRegistered(event) {
-    await loadUsers();
+  function onInviteRegistered(event) {
     navigateToUser(event.detail);
   }
 </script>
@@ -560,7 +575,7 @@
     class="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 bg-ivory px-2 pt-[env(safe-area-inset-top)] dark:bg-dark-bg sm:static sm:px-7 sm:pt-7"
   >
     <div class="flex min-w-0 items-center gap-1 sm:gap-3">
-      {#if (currentUser && users.length > 1) || notFoundSlug}
+      {#if currentUser || notFoundSlug}
         <button
           on:click={navigateToUserList}
           class="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-full text-sm font-medium text-accent-600 transition-colors hover:bg-black/[0.05] active:bg-black/[0.08] dark:text-accent-300 dark:hover:bg-white/[0.08] sm:-ml-2 sm:pl-2 sm:pr-4"
@@ -572,8 +587,8 @@
         </button>
       {/if}
       <h1
-        class="line-clamp-2 min-w-0 break-words text-lg font-semibold leading-tight text-graphite dark:text-dark-text sm:text-3xl {currentUser &&
-        users.length > 1
+        class="line-clamp-2 min-w-0 break-words text-lg font-semibold leading-tight text-graphite dark:text-dark-text sm:text-3xl {currentUser ||
+        notFoundSlug
           ? ''
           : 'pl-2 sm:pl-0'}"
       >
@@ -735,13 +750,15 @@
           {$t(isAuthenticated ? 'users.backToUsers' : 'users.backToHome')}
         </button>
       </div>
+    {:else if resolvingSlug}
+      <p class="py-14 text-center text-sm text-black/60 dark:text-white/60">{$t('app.loading')}</p>
     {:else if !currentUser && isAuthenticated}
       <MembersPage {users} currentUserId={authUser?.id} loading={usersLoading} />
     {:else if !currentUser && authLoading && auth.getToken()}
       <!-- Restoring the session: do not flash the guest page -->
       <p class="py-14 text-center text-sm text-black/60 dark:text-white/60">{$t('app.loading')}</p>
     {:else if !currentUser}
-      <HomePage loading={usersLoading} on:login={handleLogin} />
+      <HomePage on:login={handleLogin} />
     {:else}
       <!-- Search and filters. On phones the filters open as a sheet. -->
       <div class="mb-4 flex flex-col gap-2 sm:mb-6 xl:flex-row xl:items-center">

@@ -30,7 +30,10 @@ export async function apiRequest(url, options = {}) {
         throw new Error(getServerErrorMessage({ code: 'SESSION_EXPIRED' }));
       }
       const message = getServerErrorMessage(data, `Request failed (${response.status})`);
-      throw Object.assign(new Error(message), { code: data.code });
+      throw Object.assign(new Error(message), {
+        code: data.code,
+        status: response.status,
+      });
     }
 
     return data;
@@ -73,8 +76,13 @@ export async function del(url) {
 
 // ==================== Gift API ====================
 
+/** All members; needs a session. */
 export async function fetchUsers() {
   return get('/api/users');
+}
+
+export async function fetchUser(slug) {
+  return get(`/api/users/${encodeURIComponent(slug)}`);
 }
 
 export async function fetchUserGifts(userSlug) {

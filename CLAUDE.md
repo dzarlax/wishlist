@@ -57,7 +57,8 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 
 **What the API must not reveal:**
 - `reserved_by` and `secret_code` are never returned (`Gift.sanitizeGift`): they would spoil the surprise
-- Public user routes return `User.publicUser` (id, slug, name, avatar_emoji), never email or access flags
+- `GET /api/users` needs login; guests get one owner by `GET /api/users/:slug`, so a link does not reveal the other members
+- User routes return `User.publicUser` (id, slug, name, avatar_emoji), never email or access flags
 
 **Backend rules:**
 - `withAsyncErrors(app)` forwards rejected async handlers to the error handler. Express 4 does not do this, and an unhandled rejection stops the process

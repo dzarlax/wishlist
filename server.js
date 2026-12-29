@@ -614,7 +614,8 @@ app.post('/api/auth/change-password', requireAuth, passwordChangeLimiter, async 
   res.json({ success: true, token: generateToken(await User.findById(user.id)) });
 });
 
-app.get('/api/users', async (req, res) => {
+// Members only: guests open a single wishlist by its link and must not see the others.
+app.get('/api/users', requireAuth, async (req, res) => {
   const users = (await User.findAll()).map(u => User.publicUser(u));
   res.json(users);
 });

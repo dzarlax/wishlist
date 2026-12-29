@@ -5,8 +5,6 @@
   import { t } from './utils/i18n.js';
   import { dialogFocus, sheet } from './utils/modal.js';
 
-  export let loading = false;
-
   const dispatch = createEventDispatcher();
   let showInviteInfo = false;
 
@@ -104,9 +102,6 @@
           {$t('users.privateHome.cta.invite')}
         </button>
       </div>
-      {#if loading}
-        <p class="mt-4 text-sm text-black/60 dark:text-white/60">{$t('app.loading')}</p>
-      {/if}
     </div>
 
     <figure>

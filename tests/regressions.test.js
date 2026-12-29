@@ -134,7 +134,9 @@ for (const dialect of ['sqlite', 'postgres']) {
     const app = await createApp(t, dialect);
     const token = await app.login('owner', 'owner-password');
     const expected = ['avatar_emoji', 'id', 'name', 'slug'];
-    const list = (await app.request('GET', '/api/users')).data;
+    assert.equal((await app.request('GET', '/api/users')).status, 401);
+    assert.equal((await app.request('GET', '/api/users/nobody')).status, 404);
+    const list = (await app.request('GET', '/api/users', { token })).data;
     assert.equal(list.length, 2);
     for (const user of [...list, (await app.request('GET', '/api/users/owner')).data]) {
       assert.deepEqual(Object.keys(user).sort(), expected);
@@ -154,7 +156,7 @@ for (const dialect of ['sqlite', 'postgres']) {
   test(`[${dialect}] only one of several simultaneous reservations wins`, options, async t => {
     const app = await createApp(t, dialect);
     const token = await app.login('owner', 'owner-password');
-    await Promise.all(Array.from({ length: 12 }, () => app.request('GET', '/api/users'))); // warm up the pool
+    await Promise.all(Array.from({ length: 12 }, () => app.request('GET', '/api/users/owner'))); // warm up the pool
     for (let round = 0; round < 5; round++) {
       const { id } = await app.gift(token);
       const results = await Promise.all(Array.from({ length: 8 }, (_, i) =>
@@ -294,7 +296,7 @@ for (const dialect of ['sqlite', 'postgres']) {
     const results = await Promise.all(['new-a', 'new-b'].map(slug => accept({ slug, name: 'New', password: 'new-password' })));
     assert.deepEqual(results.map(result => result.status).sort(), [201, 410]);
     await app.restart();
-    assert.equal((await app.request('GET', '/api/users')).data.length, 3);
+    assert.equal((await app.request('GET', '/api/users', { token })).data.length, 3);
     assert.ok(await app.login(results.find(result => result.status === 201).data.user.slug, 'new-password'));
   });
 }
@@ -338,12 +340,12 @@ test('SQLite data migrates to PostgreSQL with access flags, prices and invites',
 
 test('the app host passes CORS without ALLOWED_ORIGINS, other origins do not', async t => {
   const app = await createApp(t, 'sqlite');
-  const get = origin => app.request('GET', '/api/users', { headers: { Origin: origin } });
+  const get = origin => app.request('GET', '/api/users/owner', { headers: { Origin: origin } });
   assert.equal((await get(app.base)).status, 200);
   assert.equal((await get('https://evil.example')).status, 403);
 
   const behindProxy = await createApp(t, 'sqlite', { NODE_ENV: 'production', APP_URL: 'https://wishlist.example' });
-  const proxied = origin => behindProxy.request('GET', '/api/users', { headers: { Origin: origin } });
+  const proxied = origin => behindProxy.request('GET', '/api/users/owner', { headers: { Origin: origin } });
   assert.equal((await proxied('https://wishlist.example')).status, 200);
   assert.equal((await proxied('https://evil.example')).status, 403);
 });

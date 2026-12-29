@@ -21,7 +21,7 @@ function jsonResponse(data, ok = true, status = 200) {
 }
 
 function mockApi({ gifts = [], invite = null, loginUser = users[0], userList = users } = {}) {
-  global.fetch = vi.fn(async (url) => {
+  global.fetch = vi.fn(async (url, options) => {
     const path = String(url);
     if (path === '/api/auth/config') return jsonResponse({ sso: false });
     if (path === '/api/auth/login')
@@ -29,7 +29,11 @@ function mockApi({ gifts = [], invite = null, loginUser = users[0], userList = u
         token: 'test-token',
         user: loginUser,
       });
-    if (path === '/api/users') return jsonResponse(userList);
+    if (path === '/api/users') {
+      const loggedIn = options?.headers?.Authorization;
+      return loggedIn ? jsonResponse(userList) : jsonResponse({ error: 'Denied' }, false, 401);
+    }
+    if (path === '/api/users/alexey') return jsonResponse(users[0]);
     if (path === '/api/users/alexey/gifts') return jsonResponse(gifts);
     if (path.startsWith('/api/categories')) return jsonResponse(categories);
     if (path.startsWith('/api/priorities')) return jsonResponse(priorities);
@@ -94,6 +98,26 @@ describe('App', () => {
       [...container.querySelectorAll('a[href^="#/"]')].map((link) => link.getAttribute('href'))
     ).toEqual(['#/alexey', '#/user-a', '#/user-b']);
     auth.logout();
+  });
+
+  it('opens a wishlist by link for a guest without asking for the list of members', async () => {
+    window.location.hash = '#/alexey';
+    mockApi({ gifts: [{ id: 1, name: 'Lamp', status: 'available', created_at: '2026-01-01' }] });
+    const { findByText } = render(App);
+    await findByText('Lamp');
+    expect(global.fetch.mock.calls.map(([url]) => String(url))).not.toContain('/api/users');
+  });
+
+  it('forgets the list of members after logout', async () => {
+    auth.setSession('test-token', users[0]);
+    const fetchApi = global.fetch;
+    global.fetch = vi.fn((url, options) =>
+      String(url) === '/api/auth/me' ? jsonResponse(users[0]) : fetchApi(url, options)
+    );
+    const { container } = render(App);
+    await waitFor(() => expect(container.querySelector('a[href="#/alexey"]')).toBeTruthy());
+    auth.logout();
+    await waitFor(() => expect(container.querySelector('a[href="#/alexey"]')).toBeNull());
   });
 
   it('says when a wishlist link is wrong', async () => {
@@ -190,6 +214,7 @@ describe('App', () => {
   });
 
   it('shows loading state initially', () => {
+    window.location.hash = '#/alexey';
     const { container } = render(App);
     expect(container.textContent.includes('Loading')).toBeTruthy();
   });
