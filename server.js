@@ -40,6 +40,7 @@ const { translateText, languageNames } = require('./server/utils/translate');
 const { createOidcAuth } = require('./server/auth/oidc');
 const { safeRequestUrl } = require('./server/utils/request-logging');
 const { createImageCopies } = require('./server/utils/imageCopies');
+const { renderPage } = require('./server/utils/page');
 const { withAsyncErrors, databaseClientError } = require('./server/utils/errors');
 const { isValidNewPassword, PASSWORD_LENGTH_ERROR } = require('./server/utils/password');
 
@@ -52,6 +53,18 @@ app.disable('x-powered-by');
 const staticDir = ['public', 'frontend/dist']
   .map(dir => path.join(__dirname, dir))
   .find(dir => fs.existsSync(path.join(dir, 'index.html'))) || path.join(__dirname, 'public');
+
+let page;
+function sendPage(req, res, next) {
+  if (page === undefined) {
+    const file = path.join(staticDir, 'index.html');
+    page = fs.existsSync(file)
+      ? renderPage(fs.readFileSync(file, 'utf8'), config.appUrl)
+      : null;
+  }
+  if (page === null) return next();
+  res.set('Cache-Control', 'public, max-age=0').type('html').send(page);
+}
 
 let db;
 let Gift, GiftImage, Holiday, User, Invite, Category, Priority;
@@ -144,6 +157,7 @@ if (!config.skipMorganInTest) {
 }
 
 app.use(jsonBody());
+app.get(['/', '/index.html'], sendPage);
 app.use(express.static(staticDir));
 
 // Auth middleware on all routes
@@ -1018,9 +1032,7 @@ app.use((err, req, res, next) => {
 
 // Static files & SPA fallback
 if (process.env.NODE_ENV !== 'development') {
-  app.get('*', (req, res) => {
-    res.sendFile(path.join(staticDir, 'index.html'));
-  });
+  app.get('*', sendPage);
 }
 
 // Start

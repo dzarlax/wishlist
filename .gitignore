@@ -4,7 +4,7 @@ frontend/node_modules/
 
 # Build outputs
 frontend/dist/
-public/
+/public/
 
 # Environment variables
 .env

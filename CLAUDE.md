@@ -91,6 +91,7 @@ Status transitions: `available` → `reserved` → `purchased` → `gifted` (arc
 **API Proxying:**
 - Development: Vite proxies `/api/*` to `http://localhost:3000`
 - Production: Express serves static files from `frontend/dist/` and handles API routes
+- `sendPage` in `server.js` puts `APP_URL` into the link preview tags of `index.html` (`og.png`). The wishlist is in the URL hash, which servers never get, so the preview is the same for all links
 
 **Data Persistence:**
 - All queries go through `server/db/adapter.js`: `?` placeholders, `transaction()`, same interface for both databases
@@ -101,7 +102,7 @@ Status transitions: `available` → `reserved` → `purchased` → `gifted` (arc
 ### Frontend Structure
 
 `frontend/src/App.svelte` holds the page state. In `frontend/src/lib/`:
-- `*Modal.svelte`, `GiftCard`, `HomePage` (guests; `GiftShelf` is a try-out of a reservation: a tapped gift gets wrapped), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `GivingPage` (`#/my/giving`: gifts the member has reserved), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
+- `*Modal.svelte`, `GiftCard`, `HomePage` (guests; `GiftShelf` is a try-out of a reservation: a tapped gift gets wrapped; `WishlistDemo` is an example list as its owner and as friends see it; `HomeFeatures`), `MembersPage` (logged-in home: all wishlists; rows on phones, tiles with gift pictures from `sm` up), `GivingPage` (`#/my/giving`: gifts the member has reserved), `InviteRegistration`, `PasswordReset`, `AdminUserCredentials`
 - `HolidayList` (upcoming holidays on the logged-in home, calendar file)
 - `SettingsModal` (list of sections, navigation) and `settings/` - one component per section, shared classes in `styles.js`. Phones show the list or one section, wider screens both. A section opens an item through `bind:detail`; a choice saves at once, text has a Save button, deleting shared items asks first
 - `components/` - toasts, `Icon.svelte`
@@ -159,7 +160,7 @@ Modals use Svelte event dispatchers for parent communication.
 
 **Date Formatting:**
 - Uses `Intl.DateTimeFormat` for locale-aware date formatting
-- Format: `localeMap[$locale]` (ru-RU, en-US, sr-RS)
+- Format: `localeMap[$locale]` (ru-RU, en-US, sr-Latn-RS)
 
 ### CORS Configuration
 
@@ -292,6 +293,7 @@ This enables class-based dark mode where the `dark` class on `<html>` element ac
 - One action color, `accent-*` in `app.css`. No gradients, card borders or shadows; only floating layers use `shadow-raised`
 - Show `gift.image_copy_url || gift.image_url`: the app's copy, or the shop's address until there is one. Forms edit `image_url`
 - Wrap gift pictures in `.gift-picture`: it replaces their white background in the dark theme
+- `WishlistCover` is the top of a wishlist: paper of one of four colours by the user id (`.cover-N` in `app.css`), a garland two weeks before a holiday, confetti on the day. Guests get the paper only: a garland would tell them the date. Keep it low, the gifts matter more
 - A taken gift is shown wrapped (`GiftWrap`), a gift without a picture gets a drawing by category (`GiftDrawing`). Keep the gift list on the page while reloading it: the paper folds over the changed gift
 - Unavailable gifts are muted and have a "Taken" badge, the same for reserved and purchased; `ViewGiftModal` shows the exact status
 - Phones (below `sm`): gifts are rows of one list and their actions are in `ViewGiftModal`; dialogs (`.modal-backdrop`, `transition:sheet`), menus and filters (`.bottom-sheet`) slide from the bottom; touch targets are at least 44px. From `sm` up: a grid of cards

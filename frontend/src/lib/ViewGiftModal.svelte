@@ -30,6 +30,17 @@
     people > 1 && gift.price_amount
       ? $formatPrice({ ...gift, price_amount: Number((gift.price_amount / people).toFixed(2)) })
       : '';
+  $: buyer = joint?.participants?.find((person) => person.organizer);
+  // Who buys and where the money goes, for the role of the viewer
+  $: jointHint = canJoin
+    ? $t('joint.hintJoin')
+    : gift.reserved_by_me
+      ? $t(joint?.open ? 'joint.hintBuyerOpen' : 'joint.hintBuyer')
+      : isParticipant && buyer
+        ? $t('joint.hintParticipant', { name: buyer.name })
+        : '';
+  /** The event to send after the explanation of a joint gift. */
+  let jointStart = '';
   $: statusLabel = isDeleted
     ? $t('status.deleted')
     : canJoin || (isParticipant && gift.status === 'reserved')
@@ -183,6 +194,11 @@
                 { price: share }
               )}{/if}
           </p>
+          {#if jointHint}
+            <p class="mt-1 text-sm leading-relaxed text-graphite dark:text-dark-text">
+              {jointHint}
+            </p>
+          {/if}
           {#if joint.participants}
             <ul
               class="mt-3 divide-y divide-black/[0.08] rounded-xl bg-white px-4 dark:divide-white/[0.10] dark:bg-white/[0.08]"
@@ -222,7 +238,7 @@
           {/if}
           {#if gift.reserved_by_me && gift.status === 'reserved' && !isDeleted}
             <button
-              on:click={() => dispatch(joint?.open ? 'close-joint' : 'open-joint')}
+              on:click={() => (joint?.open ? dispatch('close-joint') : (jointStart = 'open-joint'))}
               class={row}
             >
               <Icon name="people" />{$t(joint?.open ? 'joint.stop' : 'joint.offer')}
@@ -252,7 +268,24 @@
       <div
         class="sticky bottom-0 z-20 flex flex-wrap gap-2 bg-ivory px-5 pb-5 pt-2 dark:bg-sheet-dark sm:px-7"
       >
-        {#if isDeleted}
+        {#if jointStart}
+          <div class="w-full rounded-xl bg-white p-4 dark:bg-white/[0.08]" role="status">
+            <h3 class="font-semibold text-graphite dark:text-dark-text">{$t('joint.howTitle')}</h3>
+            <ol
+              class="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-graphite dark:text-dark-text"
+            >
+              {#each ['howBuy', 'howJoin', 'howMoney'] as step (step)}
+                <li>{$t(`joint.${step}`)}</li>
+              {/each}
+            </ol>
+          </div>
+          <button on:click={() => dispatch(jointStart)} class="{primary} basis-full">
+            {$t('joint.start')}
+          </button>
+          <button on:click={() => (jointStart = '')} class={secondary}>
+            {$t('actions.cancel')}
+          </button>
+        {:else if isDeleted}
           <button on:click={() => dispatch('dismiss')} class={secondary}>
             {$t('giving.dismiss')}
           </button>
@@ -261,7 +294,7 @@
             {$t('actions.reserve')}
           </button>
           {#if canClaim}
-            <button on:click={() => dispatch('reserve-joint')} class={secondary}>
+            <button on:click={() => (jointStart = 'reserve-joint')} class={secondary}>
               {$t('joint.reserve')}
             </button>
           {/if}

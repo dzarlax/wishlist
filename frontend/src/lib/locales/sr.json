@@ -39,7 +39,8 @@
     "title": "Filteri",
     "status": "Status",
     "reset": "Poništi filtere",
-    "nothingFound": "Ništa nije pronađeno"
+    "nothingFound": "Ništa nije pronađeno",
+    "find": "Nađi poklon"
   },
   "priorities": {
     "hot": "Baš hoću",
@@ -325,7 +326,7 @@
       "subtitle": "Skupite želje u listu i pošaljite link bliskim ljudima. Oni vide šta je još slobodno, a ko šta poklanja ostaje iznenađenje.",
       "cta": {
         "login": "Prijava",
-        "invite": "Dobijte pozivnicu"
+        "invite": "Kako se pridružiti"
       },
       "shelf": {
         "hint": "Dodirnite poklon da ga rezervišete",
@@ -342,21 +343,8 @@
         }
       },
       "how": {
-        "title": "Kako radi"
-      },
-      "steps": {
-        "collect": {
-          "title": "Skupite želje",
-          "body": "Dodajte poklone sa linkovima, cenama i slikama."
-        },
-        "share": {
-          "title": "Pošaljite link",
-          "body": "Bliski ljudi otvaraju listu bez naloga i biraju šta će pokloniti."
-        },
-        "celebrate": {
-          "title": "Sačekajte slavlje",
-          "body": "Nećete dobiti dva ista poklona, a ko je šta izabrao saznaćete na slavlju."
-        }
+        "title": "Kako radi",
+        "body": "Jedna lista, ali je ne vide svi isto. Promenite stranu i uporedite."
       },
       "inviteModal": {
         "title": "Kako dobiti pozivnicu",
@@ -366,6 +354,59 @@
         "guestTitle": "Ja sam gost",
         "guestBody": "Registracija nije potrebna. Otvorite link koji je poslao vlasnik liste, izaberite poklon i rezervišite ga tajnim kodom.",
         "close": "Razumem"
+      },
+      "demo": {
+        "name": "Saša",
+        "owner": "Vidite vi",
+        "friends": "Vide prijatelji",
+        "ownerHint": "Vidite da je poklon zauzet, ali ne i ko ga je izabrao. Iznenađenje ostaje iznenađenje.",
+        "friendsHint": "Prijatelji vide šta je još slobodno, pa nećete dobiti dva ista poklona. Za skup poklon mogu da se udruže."
+      },
+      "features": {
+        "title": "Još ponešto korisno",
+        "joint": {
+          "title": "Zajednički pokloni",
+          "body": "Jedan kupuje, ostali učestvuju. Deo po osobi se računa sam, a vlasnik liste ništa ne primećuje.",
+          "each": "po osobi",
+          "friend": "Prijatelj {number}"
+        },
+        "holidays": {
+          "title": "Praznici bliskih ljudi",
+          "body": "Članovi vide kome se bliži praznik i mogu da dodaju datume u kalendar.",
+          "names": {
+            "first": "Ana",
+            "second": "Miša",
+            "third": "Lena"
+          }
+        },
+        "link": {
+          "title": "Poklon preko linka",
+          "body": "Nalepite link iz prodavnice, a AI popunjava naziv, cenu i sliku. Pristup AI funkciji uključuje administrator.",
+          "fill": "Popuni"
+        }
+      },
+      "faq": {
+        "title": "Česta pitanja",
+        "account": {
+          "q": "Da li mi treba nalog da bih nešto poklonio?",
+          "a": "Ne. Otvorite link liste, izaberite poklon i smislite tajni kod. Nalog je potreban za svoju listu, zajedničke poklone i praznike."
+        },
+        "secret": {
+          "q": "Da li će vlasnik liste znati ko šta poklanja?",
+          "a": "Neće. Vidi samo da je poklon zauzet."
+        },
+        "change": {
+          "q": "Mogu li da se predomislim?",
+          "a": "Da. Otkažite rezervaciju tajnim kodom ili sa svog naloga i poklon je opet slobodan."
+        },
+        "money": {
+          "q": "Da li novac ide preko sajta?",
+          "a": "Ne. Poklone kupujete sami, a za zajednički poklon svoj deo šaljete direktno osobi koja kupuje."
+        }
+      },
+      "finale": {
+        "title": "Napravite svoju listu",
+        "body": "Novi članovi dolaze uz pozivnicu. Daje je administrator, a osoba koja vam je poslala link može da kaže kako da ga kontaktirate."
       }
     },
     "guestNote": {
@@ -479,7 +520,8 @@
     "month": "Mesec",
     "add": "Dodaj datum",
     "remove": "Obriši: {name}",
-    "addAnother": "Dodaj još jedan datum"
+    "addAnother": "Dodaj još jedan datum",
+    "today": "{holiday} danas!"
   },
   "joint": {
     "title": "Zajednički poklon",
@@ -492,13 +534,22 @@
     "buys": "Kupuje",
     "join": "Učestvuj",
     "leave": "Napusti zajednički poklon",
-    "reserve": "Zajedno",
+    "reserve": "Pokloni zajedno",
     "offer": "Predloži zajednički poklon",
     "stop": "Ne pozivaj više nikoga",
     "opened": "Poklon je vaš. Drugi članovi sada mogu da učestvuju.",
     "joinedToast": "Učestvujete! Poklon je na strani „Poklanjam“.",
     "leftToast": "Napustili ste zajednički poklon.",
     "stopped": "Novi učesnici više ne mogu da se pridruže.",
-    "handedOver": "Napustili ste poklon. Sada ga kupuje drugi učesnik."
+    "handedOver": "Napustili ste poklon. Sada ga kupuje drugi učesnik.",
+    "start": "Pokreni zajednički poklon",
+    "howTitle": "Kako radi zajednički poklon",
+    "howBuy": "Vi kupujete poklon.",
+    "howJoin": "Drugi članovi vide da je poklon zajednički i mogu da se priključe. Cena se deli na jednake delove.",
+    "howMoney": "Novac vam šalju sami, ne preko sajta. Vlasnik liste ne vidi da je poklon zajednički.",
+    "hintJoin": "Jedan član kupuje poklon, a ostali mu sami šalju svoj deo, ne preko sajta. Ko kupuje videćete kad se priključite.",
+    "hintBuyerOpen": "Kupujete vi. Drugi članovi vide da je poklon zajednički i mogu da se priključe. Svoj deo vam šalju sami, ne preko sajta.",
+    "hintBuyer": "Kupujete vi. Ostali vam svoj deo šalju sami, ne preko sajta.",
+    "hintParticipant": "Kupuje {name}. Dogovorite se direktno o uplati: novac ne ide preko sajta."
   }
 }
