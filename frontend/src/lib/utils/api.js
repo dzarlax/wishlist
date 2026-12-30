@@ -263,8 +263,14 @@ export async function createPasswordResetLink(id) {
 
 // ==================== AI API ====================
 
-export async function parseGift(text, locale = 'ru') {
-  return post('/api/parse-gift', { text, locale });
+/** Name, picture and price from the page of a product, without AI. */
+export async function readProductPage(url) {
+  return post('/api/extract-metadata', { url });
+}
+
+/** `skipPage`: the page of the link could not be read, do not try it again. */
+export async function parseGift(text, locale = 'ru', { skipPage = false } = {}) {
+  return post('/api/parse-gift', { text, locale, ...(skipPage && { skip_page: true }) });
 }
 
 export async function translateText(text, from, to) {

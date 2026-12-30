@@ -34,6 +34,7 @@ const PriorityModel = require('./server/models/Priority');
 const MigrationManager = require('./server/migrations/migrationManager');
 const { initDatabase } = require('./server/db');
 const { config, validateConfig } = require('./server/config/env');
+const { keepPageFacts } = require('./server/utils/product');
 const { createMetadataService, requireMetadataUser, metadataErrorHandler } = require('./server/routes/metadata');
 const { jsonBody, jsonBodyErrorHandler } = require('./server/middleware/jsonBody');
 const { translateText, languageNames } = require('./server/utils/translate');
@@ -948,7 +949,7 @@ app.post('/api/parse-gift', requireAuth, requireAiAccess, async (req, res, next)
   }
 
   try {
-    const { metadata, isUrl } = await metadataService.forGift(text, req.currentUser.id);
+    const { metadata, isUrl } = await metadataService.forGift(text, req.currentUser.id, { skipPage: req.body.skip_page === true });
 
     // Build category list dynamically from DB
     const categories = await Category.findAll(locale);
@@ -1019,11 +1020,7 @@ ${profileLanguage ? `- Write the name in ${profileLanguage} too, but keep brand 
     if (!validPriorities.includes(parsedData.priority)) {
       parsedData.priority = 'medium';
     }
-    if (!parsedData.image_url && metadata.image) {
-      parsedData.image_url = metadata.image;
-    }
-
-    res.json(parsedData);
+    res.json(isUrl ? keepPageFacts(parsedData, metadata, text.trim()) : parsedData);
   } catch (error) {
     if (error.name === 'MetadataError') return next(error);
     console.error('Gemini API processing failed');

@@ -3,11 +3,14 @@ import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import AddGiftModal from '../src/lib/AddGiftModal.svelte';
 import { locale } from '../src/lib/stores/locale.js';
 import { toasts } from '../src/lib/stores/toasts.js';
-import { parseGift } from '../src/lib/utils/api.js';
+import { parseGift, readProductPage } from '../src/lib/utils/api.js';
 
-vi.mock('../src/lib/stores/toasts.js', () => ({ toasts: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('../src/lib/stores/toasts.js', () => ({
+  toasts: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+}));
 vi.mock('../src/lib/utils/api.js', () => ({
   parseGift: vi.fn(),
+  readProductPage: vi.fn(),
   createUserGift: vi.fn(),
   fetchCategories: vi.fn(async () => []),
   fetchPriorities: vi.fn(async () => []),
@@ -19,13 +22,11 @@ beforeEach(() => {
 });
 
 it('shows a localized blocked URL message without exposing the input or internal details', async () => {
-  parseGift.mockRejectedValue(
+  readProductPage.mockRejectedValue(
     Object.assign(new Error('internal-host secret query'), { code: 'METADATA_URL_BLOCKED' })
   );
   const { container } = render(AddGiftModal, { props: { userSlug: 'owner', canUseAi: true } });
-  const input =
-    container.querySelector('input[placeholder="Describe a gift or paste a link..."]') ||
-    container.querySelector('.flex.gap-2 input');
+  const input = container.querySelector('#gift-fill');
   expect(input).toBeTruthy();
   await fireEvent.input(input, { target: { value: 'http://127.0.0.1/private' } });
   await fireEvent.keyDown(input, { key: 'Enter' });
@@ -42,7 +43,7 @@ it('retains normal AI autofill and the generic message for other failures', asyn
     .mockResolvedValueOnce({ name: 'Normal gift', description: 'Something useful' })
     .mockRejectedValueOnce(new Error('unknown failure'));
   const { container } = render(AddGiftModal, { props: { userSlug: 'owner', canUseAi: true } });
-  const input = container.querySelector('.flex.gap-2 input');
+  const input = container.querySelector('#gift-fill');
   await fireEvent.input(input, { target: { value: 'A normal gift' } });
   await fireEvent.keyDown(input, { key: 'Enter' });
   await waitFor(() => expect(container.querySelector('#gift-name').value).toBe('Normal gift'));

@@ -7,6 +7,7 @@ Minimalist design, dark/light theme support, multi-language interface (Russian, 
 ## ✨ Features
 
 - ➕ Add gifts with category, priority, description, price, and link
+- 🔗 **Add by link**: Paste a link to a product and get its name, picture and price; no AI needed
 - 🤖 **AI-powered autofill**: Paste a link or describe a gift — AI extracts name, price, category, priority, and image
 - 🏷️ **Categories**: Electronics, Smart Home, Accessories, Education, and more
 - ⭐ **Priorities**: Really want, Would be nice, Just a dream
@@ -464,7 +465,7 @@ Parse gift information from text or URL using AI. Requires authenticated user wi
 - Priority detection: Analyzes phrases like "very want" → hot, "would be nice" → medium
 
 ### POST /api/extract-metadata
-Extract Open Graph metadata from a public HTTP(S) URL. Requires a Bearer JWT for an existing user (AI permission is not required).
+Read the name, picture and price of a product from a public HTTP(S) URL, without AI. Requires a Bearer JWT for an existing user (AI permission is not required).
 ```json
 {
   "url": "https://example.com/product"
@@ -477,9 +478,13 @@ Extract Open Graph metadata from a public HTTP(S) URL. Requires a Bearer JWT for
   "title": "Product Name",
   "description": "Product description",
   "image": "https://example.com/image.jpg",
-  "url": "https://example.com/product"
+  "url": "https://example.com/product",
+  "name": "Product",
+  "price_amount": 2990,
+  "price_currency": "RSD"
 }
 ```
+`name` and the price come from the product data that shops publish for search engines (schema.org JSON-LD), then from meta tags. `name` is null when the page is not about a product; the price is null when there is none or its currency is not EUR, USD or RSD.
 
 ### Errors
 Errors look like `{ "error": "English message", "code": "ALREADY_RESERVED" }`. The frontend translates known codes (`serverErrors` in `frontend/src/lib/locales/`).

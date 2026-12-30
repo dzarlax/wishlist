@@ -6,8 +6,15 @@
   import { locale } from './stores/locale.js';
   import { validators } from './utils/validation.js';
   import { t } from './utils/i18n.js';
-  import { parseGift, createUserGift, fetchCategories, fetchPriorities } from './utils/api.js';
+  import {
+    parseGift,
+    readProductPage,
+    createUserGift,
+    fetchCategories,
+    fetchPriorities,
+  } from './utils/api.js';
   import { designSystem } from './utils/design-system.js';
+  import { findLink } from './utils/link.js';
   import { parsePrice } from './utils/price.js';
   import { isBackdropActivation, dialogFocus, sheet } from './utils/modal.js';
 
@@ -27,9 +34,14 @@
   let loading = false;
   let errors = {};
 
-  // AI autofill
-  let aiText = '';
-  let aiLoading = false;
+  // Autofill: from the page of the product, or with AI for those who have it
+  let fillText = '';
+  /** @type {'page' | 'ai' | null} */
+  let filling = null;
+  // What the last link filled in: another link may replace it, but not what the user typed.
+  let filled = { name: '', description: '', priceAmount: '', imageUrl: '' };
+
+  $: fillLink = findLink(fillText);
 
   // Load categories and priorities from API
   let categories = [];
@@ -131,49 +143,145 @@
     dispatch('close');
   }
 
-  async function handleAIFill() {
-    if (!aiText.trim()) {
-      toasts.error($t('validation.required'));
-      return;
-    }
+  const metadataErrors = {
+    METADATA_INVALID_URL: 'invalidUrl',
+    METADATA_URL_BLOCKED: 'blockedUrl',
+    METADATA_RATE_LIMIT: 'rateLimit',
+    METADATA_TOO_LARGE: 'tooLarge',
+    METADATA_TIMEOUT: 'timeout',
+    METADATA_UPSTREAM_ERROR: 'upstream',
+  };
 
-    aiLoading = true;
+  function showFillError(error, fallback) {
+    const key = metadataErrors[error?.code];
+    toasts.error(key ? $t(`metadataErrors.${key}`) : fallback);
+  }
+
+  function replaceable(value, previous) {
+    return value == null || value === '' || String(value) === previous;
+  }
+
+  function applyFields({ priceCurrency: currency, ...fields }) {
+    const next = { name: '', description: '', priceAmount: '', imageUrl: '', ...fields };
+    if (replaceable(name, filled.name)) name = next.name;
+    if (replaceable(description, filled.description)) description = next.description;
+    if (replaceable(imageUrl, filled.imageUrl)) imageUrl = next.imageUrl;
+    if (replaceable(priceAmount, filled.priceAmount)) {
+      priceAmount = next.priceAmount;
+      if (next.priceAmount) priceCurrency = currency;
+    }
+    filled = next;
+  }
+
+  function applyPage(page) {
+    if (!page?.name) return applyFields({});
+    applyFields({
+      name: page.name,
+      priceAmount: page.price_amount == null ? '' : String(page.price_amount),
+      priceCurrency: page.price_currency,
+      imageUrl: page.image ?? '',
+    });
+  }
+
+  function applyAiChoices(result) {
+    if (result.category) category = result.category;
+    if (result.priority) priority = result.priority;
+  }
+
+  /** AI can tell the name from the link alone. Returns false when it could not help. */
+  async function fillUnreadableWithAi(url, skipPage) {
+    try {
+      const result = await parseGift(url, $locale, { skipPage });
+      if (!result.name) return false;
+      applyFields({ name: result.name, description: result.description ?? '' });
+      applyAiChoices(result);
+      toasts.info($t('modals.add.filledByAi'));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // The page itself failed; a blocked address or too many requests would stop AI as well.
+  const PAGE_FAILURES = ['METADATA_UPSTREAM_ERROR', 'METADATA_TIMEOUT', 'METADATA_TOO_LARGE'];
+
+  async function fillFromPage() {
+    const url = findLink(fillText);
+    if (!url || filling) return;
+
+    filling = 'page';
+    errors = {};
+    // Many shops refuse to answer: the link is worth keeping anyway.
+    link = url;
+    try {
+      let page = null;
+      let failure = null;
+      try {
+        page = await readProductPage(url);
+      } catch (error) {
+        failure = error;
+      }
+      applyPage(page);
+      if (page?.name) {
+        toasts.success(
+          $t(page.price_amount == null ? 'modals.add.filledNoPrice' : 'modals.add.filled')
+        );
+        return;
+      }
+      if (canUseAi && (!failure || PAGE_FAILURES.includes(failure.code))) {
+        filling = 'ai';
+        if (await fillUnreadableWithAi(url, Boolean(failure))) return;
+      }
+      if (failure) showFillError(failure, $t('toasts.error'));
+      else toasts.info($t('modals.add.fillEmpty'));
+    } finally {
+      filling = null;
+    }
+  }
+
+  async function fillWithAi() {
+    if (!fillText.trim() || filling) return;
+
+    filling = 'ai';
     errors = {};
 
     try {
-      const result = await parseGift(aiText.trim(), $locale);
+      const result = await parseGift(fillText.trim(), $locale);
 
-      // Fill form with AI results
-      if (result.name) name = result.name;
-      if (result.description) description = result.description;
-      if (result.category) category = result.category;
-      if (result.priority) priority = result.priority;
+      if (result.name) name = filled.name = result.name;
+      if (result.description) description = filled.description = result.description;
+      applyAiChoices(result);
       const price = parsePrice(result.price);
       if (price) {
-        priceAmount = String(price.amount);
+        priceAmount = filled.priceAmount = String(price.amount);
         priceCurrency = price.currency;
       }
       if (result.link) link = result.link;
-      if (result.image_url) imageUrl = result.image_url;
+      if (result.image_url) imageUrl = filled.imageUrl = result.image_url;
 
-      // Clear AI input
-      aiText = '';
+      fillText = '';
 
-      toasts.success($t('toasts.added') + ' AI!');
+      toasts.success($t('modals.add.filled'));
     } catch (error) {
-      const metadataErrors = {
-        METADATA_INVALID_URL: 'invalidUrl',
-        METADATA_URL_BLOCKED: 'blockedUrl',
-        METADATA_RATE_LIMIT: 'rateLimit',
-        METADATA_TOO_LARGE: 'tooLarge',
-        METADATA_TIMEOUT: 'timeout',
-        METADATA_UPSTREAM_ERROR: 'upstream',
-      };
-      const key = metadataErrors[error?.code];
-      toasts.error(key ? $t(`metadataErrors.${key}`) : $t('modals.add.aiError'));
+      showFillError(error, $t('modals.add.aiError'));
     } finally {
-      aiLoading = false;
+      filling = null;
     }
+  }
+
+  function handleFill() {
+    // Not fillLink: it is not updated yet when Enter follows the last key at once.
+    if (findLink(fillText)) return fillFromPage();
+    if (canUseAi) return fillWithAi();
+    toasts.error($t('modals.add.needLink'));
+  }
+
+  function handleFillPaste(event) {
+    const url = findLink(event.clipboardData?.getData('text'));
+    if (!url || fillText.trim()) return;
+    event.preventDefault();
+    fillText = url;
+    fillFromPage();
   }
 </script>
 
@@ -217,38 +325,64 @@
 
     <!-- Body -->
     <div class="p-5 sm:px-7 space-y-5">
-      {#if canUseAi}
-        <!-- AI Autofill Section -->
-        <div class="border-b border-black/[0.08] pb-5 dark:border-white/[0.10]">
-          <h3 class="mb-2 text-sm font-medium text-black/70 dark:text-white/70">
-            {$t('modals.add.aiSection')}
-          </h3>
-          <div class="flex flex-col gap-2 sm:flex-row">
-            <input
-              type="text"
-              bind:value={aiText}
-              aria-label={$t('modals.add.aiSection')}
-              placeholder={$t('modals.add.aiInputPlaceholder')}
-              disabled={aiLoading}
-              on:keydown={(e) => e.key === 'Enter' && handleAIFill()}
-              class="flex-1 px-4 py-2 bg-white dark:bg-white/[0.08] border {designSystem.color
-                .neutral.border
-                .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 {designSystem
-                .text
-                .sm} focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all disabled:opacity-50"
-            />
+      <!-- Autofill -->
+      <div class="border-b border-black/[0.08] pb-5 dark:border-white/[0.10]">
+        <label
+          for="gift-fill"
+          class="mb-2 block text-sm font-medium text-black/70 dark:text-white/70"
+        >
+          {$t('modals.add.fillSection')}
+        </label>
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <input
+            id="gift-fill"
+            type="text"
+            inputmode={canUseAi ? 'text' : 'url'}
+            autocomplete="off"
+            bind:value={fillText}
+            placeholder={canUseAi
+              ? $t('modals.add.aiInputPlaceholder')
+              : $t('modals.add.fillPlaceholder')}
+            readonly={filling !== null}
+            on:paste={handleFillPaste}
+            on:keydown={(e) => e.key === 'Enter' && handleFill()}
+            class="min-w-0 flex-1 px-4 py-2 max-sm:min-h-11 bg-white dark:bg-white/[0.08] border {designSystem
+              .color.neutral.border
+              .DEFAULT} dark:border-white/[0.08] rounded-lg text-graphite dark:text-dark-text placeholder-black/40 dark:placeholder-white/40 {designSystem
+              .text
+              .sm} focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black/10 transition-all read-only:opacity-50"
+          />
+          <div class="flex gap-2">
             <button
-              on:click={handleAIFill}
-              disabled={aiLoading || !aiText.trim()}
-              class="h-11 px-5 rounded-lg {designSystem.text.weight.medium} {designSystem.text
-                .tracking.tighter} {designSystem.text
+              on:click={handleFill}
+              disabled={filling !== null || !fillText.trim()}
+              class="h-11 flex-1 px-5 rounded-lg {designSystem.text.weight.medium} {designSystem
+                .text.tracking.tighter} {designSystem.text
                 .sm} bg-accent-600 hover:bg-accent-500 text-white transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
-              {aiLoading ? $t('modals.add.aiFillButtonLoading') : $t('modals.add.aiFillButton')}
+              {#if filling === 'page'}
+                {$t('modals.add.fillLoading')}
+              {:else if filling === 'ai'}
+                {$t('modals.add.aiFillButtonLoading')}
+              {:else}
+                {$t('modals.add.aiFillButton')}
+              {/if}
             </button>
+            {#if canUseAi && fillLink}
+              <button
+                on:click={fillWithAi}
+                disabled={filling !== null}
+                class="h-11 px-4 rounded-lg {designSystem.text.weight.medium} {designSystem.text
+                  .sm} {designSystem.color.secondary.bg} {designSystem.color.secondary
+                  .bgDark} {designSystem.color.secondary.text} {designSystem.color.secondary
+                  .textDark} transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {$t('modals.add.fillWithAi')}
+              </button>
+            {/if}
           </div>
         </div>
-      {/if}
+      </div>
 
       <!-- Name -->
       <div>
