@@ -495,7 +495,7 @@ Both metadata extraction and URL-based AI parsing use the same destination polic
 
 Metadata loads allow at most 3 redirects, a 10-second total deadline and 2 MiB of decoded HTML. Policy failures stop AI parsing before calling the AI provider. Ordinary public-page availability failures retain the existing text-only AI fallback.
 
-Errors have the form `{ "error": "safe message", "code": "METADATA_URL_BLOCKED" }`: 400 for invalid/forbidden URLs, 401 for missing user authentication, 429 for exhausted budgets, 502 for unsuitable/oversized upstream content and 504 for timeouts. Internal destinations and URL query strings are not included in these messages. The add-gift dialog localizes metadata policy errors.
+Errors have the form `{ "error": "safe message", "code": "METADATA_URL_BLOCKED" }`: 400 for invalid/forbidden URLs, 401 for missing user authentication, 429 for exhausted budgets, 422 when the page is unsuitable, too large or does not answer in time (not 502 or 504, which a CDN may replace with its own page). Internal destinations and URL query strings are not included in these messages. The add-gift dialog localizes metadata policy errors.
 
 JSON APIs accept uncompressed bodies up to 100 KiB. Compressed JSON returns 415, oversized JSON 413 and malformed JSON 400. The resolved `body-parser` version is pinned to 1.20.9 for CVE-2026-111181; Docker uses `npm ci` to preserve the reviewed lockfile.
 

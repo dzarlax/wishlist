@@ -74,13 +74,16 @@ test('both metadata callers enforce identity, access, policy and a shared user b
     assert.equal((await response.json()).code, 'METADATA_URL_BLOCKED');
   }
   assert.equal(aiCalls, 0);
+  const refused = await post('/api/extract-metadata', { url: 'https://example.com/offline' }, tokens[0]);
+  assert.equal(refused.status, 422, 'a CDN would replace 502 with its own page');
+  assert.equal((await refused.json()).code, 'METADATA_UPSTREAM_ERROR');
   const offline = await post('/api/parse-gift', { text: 'https://example.com/offline' }, tokens[0]);
   assert.equal(offline.status, 200);
   assert.deepEqual((await offline.json()).metadata, {});
   assert.equal((await post('/api/parse-gift', { text: 'A normal gift in plain text' }, tokens[0])).status, 200);
   assert.equal(aiCalls, 2);
-  // Three URL attempts above consume the same ten-per-minute budget as direct requests.
-  for (let i = 0; i < 7; i++) assert.equal((await post('/api/extract-metadata', { url: 'https://example.com' }, tokens[0])).status, 200);
+  // Four URL attempts above consume the same ten-per-minute budget as direct requests.
+  for (let i = 0; i < 6; i++) assert.equal((await post('/api/extract-metadata', { url: 'https://example.com' }, tokens[0])).status, 200);
   const limited = await post('/api/parse-gift', { text: 'https://example.com' }, tokens[0]);
   assert.equal(limited.status, 429);
   assert.equal(aiCalls, 2);
