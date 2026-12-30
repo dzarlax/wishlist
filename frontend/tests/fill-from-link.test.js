@@ -117,6 +117,9 @@ it('lets members with AI access use AI for a link', async () => {
   await fill('https://shop.example/p/1');
   await waitFor(() => expect(field('name').value).toBe('Lamp'));
   await waitFor(() => expect(button('With AI').disabled).toBe(false));
+  await fireEvent.input(field('fill'), {
+    target: { value: 'Lamp shop.example/p/1 https://shop.example/p/1' },
+  });
   await fireEvent.click(button('With AI'));
   await waitFor(() => expect(field('name').value).toBe('Desk lamp'));
   expect(parseGift).toHaveBeenCalledWith('https://shop.example/p/1', 'en');

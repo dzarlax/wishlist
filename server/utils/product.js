@@ -143,8 +143,11 @@ function readProduct({ jsonLd, title, siteName, metaPrice, metaCurrency, url, fi
   const isShop = shopMatcher(siteName, url);
   const product = findProduct(jsonLd);
   const variants = list(product?.hasVariant);
-  const price = offerPrice(product?.offers)
+  // "From 10 EUR" for a whole group is less exact than the price of the variant in the link.
+  const isRange = offer => hasType(offer, 'AggregateOffer') || offer.price == null && offer.lowPrice != null;
+  const price = offerPrice(list(product?.offers).filter(offer => !isRange(offer)))
     || linkedVariantPrice(variants, url)
+    || offerPrice(product?.offers)
     || toPrice(metaPrice, metaCurrency)
     || offerPrice(variants[0]?.offers);
   return {

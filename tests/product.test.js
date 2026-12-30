@@ -40,6 +40,12 @@ test('the price belongs to the variant in the link', async () => {
   assert.equal((await read(group(['/p/red', '/p/lamp']) + meta)).amount, 1499);
   assert.equal((await read(group(['/p/lamp?v=1', '/p/lamp?v=2']) + meta)).amount, 999);
   assert.equal((await read(group(['/p/lamp?v=1', '/p/lamp?v=2']))).amount, 799);
+  const priced = offers => ld({
+    '@type': 'ProductGroup', name: 'Towel', offers,
+    hasVariant: [variant('Red', 10, '/p/red'), variant('Blue', 20, '/p/lamp')]
+  });
+  assert.equal((await read(priced({ '@type': 'AggregateOffer', lowPrice: 10, priceCurrency: 'EUR' }))).amount, 20, 'not the lowest price of the group');
+  assert.equal((await read(priced(offer(25)))).amount, 25, 'an exact price of the page');
 });
 
 test('an unsupported currency gives no price', async () => {

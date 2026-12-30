@@ -246,7 +246,8 @@
     errors = {};
 
     try {
-      const result = await parseGift(fillText.trim(), $locale);
+      // The server reads the page only when it gets the link alone.
+      const result = await parseGift(findLink(fillText) ?? fillText.trim(), $locale);
 
       if (result.name) name = filled.name = result.name;
       if (result.description) description = filled.description = result.description;
