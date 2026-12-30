@@ -202,8 +202,8 @@
     }
   }
 
-  // The page itself failed; a blocked address or too many requests would stop AI as well.
-  const PAGE_FAILURES = ['METADATA_UPSTREAM_ERROR', 'METADATA_TIMEOUT', 'METADATA_TOO_LARGE'];
+  // These would stop AI as well.
+  const AI_BLOCKERS = ['METADATA_INVALID_URL', 'METADATA_URL_BLOCKED', 'METADATA_RATE_LIMIT'];
 
   async function fillFromPage() {
     const url = findLink(fillText);
@@ -228,7 +228,7 @@
         );
         return;
       }
-      if (canUseAi && (!failure || PAGE_FAILURES.includes(failure.code))) {
+      if (canUseAi && !AI_BLOCKERS.includes(failure?.code)) {
         filling = 'ai';
         if (await fillUnreadableWithAi(url, Boolean(failure))) return;
       }

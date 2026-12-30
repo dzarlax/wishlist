@@ -10,7 +10,8 @@ function requireMetadataUser(req, res, next) {
 
 function metadataErrorHandler(error, req, res, next) {
   if (!(error instanceof MetadataError)) return next(error);
-  res.status(error.status).json({ error: error.message, code: error.code });
+  // Not 502 or 504: a CDN in front of the app replaces those answers with its own page, and the code is lost.
+  res.status(error.status < 500 ? error.status : 422).json({ error: error.message, code: error.code });
 }
 
 function createMetadataService({ extract = extractMetadata, now = Date.now, maxConcurrent = 4 } = {}) {
