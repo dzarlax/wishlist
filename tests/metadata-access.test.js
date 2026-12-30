@@ -18,7 +18,8 @@ test('legitimate public HTML retains metadata response fields and relative-image
     }
   });
   assert.deepEqual(result, {
-    title: 'Gift', description: 'Useful', image: 'https://example.com/gift.jpg', url: 'https://example.com/canonical'
+    title: 'Gift', description: 'Useful', image: 'https://example.com/gift.jpg', url: 'https://example.com/canonical',
+    name: 'Gift', price_amount: null, price_currency: null
   });
 });
 
@@ -98,15 +99,18 @@ test('shared concurrency is bounded and released on failure and completion', asy
   for (const release of releases.slice(1)) release.resolve({ title: 'ok' });
   await Promise.all([...pending.slice(1), replacement]);
   assert.equal((await service.forGift('just text', 1)).isUrl, false);
+  // The form has just failed to open this page: AI gets the link without waiting for the shop again.
+  assert.deepEqual(await service.forGift('https://example.com/p', 1, { skipPage: true }), { isUrl: true, metadata: {} });
+  await assert.rejects(service.forGift('http://127.0.0.1/', 1, { skipPage: true }), { code: 'METADATA_URL_BLOCKED' });
 });
 
 test('metadata falls back through Twitter, description, image_src and title tags', async () => {
   const read = html => extractMetadata('https://example.com/p', { fetchHtml: async () => ({ html }) });
   assert.deepEqual(
     await read('<head><title>Tea &amp; Co</title><META NAME="description" CONTENT="Caf&eacute;"><link rel="image_src" href="//cdn.example.com/a.png"></head><svg><title>icon</title></svg>'),
-    { title: 'Tea & Co', description: 'Café', image: 'https://cdn.example.com/a.png', url: 'https://example.com/p' }
+    { title: 'Tea & Co', description: 'Café', image: 'https://cdn.example.com/a.png', url: 'https://example.com/p', name: 'Tea & Co', price_amount: null, price_currency: null }
   );
   const twitter = await read('<meta property="og:title" content=""><meta name="twitter:title" content="T"><meta name="twitter:image" content="https://i.example/x">');
   assert.deepEqual([twitter.title, twitter.image], ['T', 'https://i.example/x']);
-  assert.deepEqual(await read('<div>'.repeat(200000)), { title: null, description: null, image: null, url: 'https://example.com/p' });
+  assert.deepEqual(await read('<div>'.repeat(200000)), { title: null, description: null, image: null, url: 'https://example.com/p', name: null, price_amount: null, price_currency: null });
 });

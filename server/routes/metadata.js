@@ -1,4 +1,4 @@
-const { MetadataError } = require('../utils/publicFetch');
+const { MetadataError, validateUrl } = require('../utils/publicFetch');
 const { extractMetadata } = require('../utils/metadata');
 
 function requireMetadataUser(req, res, next) {
@@ -33,10 +33,14 @@ function createMetadataService({ extract = extractMetadata, now = Date.now, maxC
     async extractHandler(req, res, next) {
       try { res.json(await run(req.body?.url, req.currentUser.id)); } catch (error) { next(error); }
     },
-    async forGift(text, userId) {
+    async forGift(text, userId, { skipPage = false } = {}) {
       let isUrl;
       try { new URL(text.trim()); isUrl = true; } catch { isUrl = false; }
       if (!isUrl) return { isUrl: false, metadata: {} };
+      if (skipPage) {
+        validateUrl(text.trim());
+        return { isUrl: true, metadata: {} };
+      }
       try { return { isUrl: true, metadata: await run(text.trim(), userId) }; } catch (error) {
         if (!(error instanceof MetadataError) || error.status < 500) throw error;
         return { isUrl: true, metadata: {} };

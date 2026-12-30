@@ -71,6 +71,12 @@ This is a **full-stack application** with Svelte frontend and modular Express.js
 - The organizer of a joint gift is `reserved_by_user_id`. When they leave, the first participant takes over (`handOver`). Change participants in a transaction that starts with `lockGift`
 - Errors are `{ error, code }` with an English message; the frontend translates `code` through `serverErrors.<CODE>`
 
+**Adding by link, without AI:**
+- `POST /api/extract-metadata` (any member) reads the product page: `server/utils/product.js` takes JSON-LD first, then meta tags
+- Unsupported currencies give no price. A title that is only the name of the shop gives no name
+- `AddGiftModal` fills in on paste and never replaces what the user typed; the AI button is only for `can_use_ai`
+- AI writes the name, description, category and priority; for a link the price and picture come only from the page (`keepPageFacts`), AI would make them up. When the page cannot be read, the form asks AI by itself (`skip_page`)
+
 **AI-Powered Gift Parsing:**
 - `POST /api/parse-gift` endpoint uses Gemini AI to extract gift information
 - Accepts natural language text or URLs
@@ -122,7 +128,7 @@ Modals use Svelte event dispatchers for parent communication.
 - `middleware/` - `auth.js` (JWT), `access.js` (admin/AI), `validation.js`, `rateLimiter.js`
 - `models/` - `Gift.js`, `GiftImage.js`, `Holiday.js`, `User.js`, `Invite.js`
 - `migrations/` - numbered migrations and `migrationManager.js`
-- `utils/` - `errors.js`, `password.js`, `client-ip.js`, `metadata.js`, `publicFetch.js` (SSRF-safe fetch), `imageCopies.js` (background copies of gift pictures, stored as WebP in `gift_images`), `translate.js`
+- `utils/` - `errors.js`, `password.js`, `client-ip.js`, `metadata.js`, `product.js` (product data of a page), `publicFetch.js` (SSRF-safe fetch), `imageCopies.js` (background copies of gift pictures, stored as WebP in `gift_images`), `translate.js`
 
 **API Endpoints:** listed in README.md; gift routes are under `/api/users/:slug/gifts`.
 
